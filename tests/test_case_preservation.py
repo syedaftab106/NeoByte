@@ -34,7 +34,8 @@ class CasePreservationTests(unittest.TestCase):
         for prompt in (SYSTEM_PROMPT, GENERAL_SYSTEM_PROMPT):
             with self.subTest(prompt=prompt[:40]):
                 self.assertIn("Be concise by default across every topic", prompt)
-                self.assertIn("one to", prompt)
+                self.assertIn("one or two", prompt)
+                self.assertIn("20-50 words", prompt)
                 self.assertIn("unsolicited", prompt)
                 self.assertIn("explicitly asks", prompt)
 

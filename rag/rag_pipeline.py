@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -26,6 +26,17 @@ MAX_CHUNKS_PER_SOURCE = 2
 MAX_CONTEXT_CHARACTERS = 6_000
 MIN_SEMANTIC_SCORE = 0.18
 NEAR_DUPLICATE_THRESHOLD = 0.82
+DEFAULT_ANSWER_TOKEN_BUDGET = 140
+EXPLICIT_DETAIL_REQUEST = re.compile(
+    r"\b(?:in detail|detailed|comprehensive|exhaustive|step[- ]by[- ]step|"
+    r"full details|complete guide|long version|elaborate|more detail|"
+    r"list all|complete list|full list|every)\b",
+    re.IGNORECASE,
+)
+INCORRECT_JNNCE_EXPANSION = re.compile(
+    r"Jnanajyothi\s+Nrupatunga\s+Nanjundappa\s+College\s+of\s+Engineering",
+    re.IGNORECASE,
+)
 
 MIN_ROUTING_SEMANTIC_SCORE = 0.30
 GREETING_PATTERNS = (
@@ -150,6 +161,21 @@ def is_near_duplicate(left: str, right: str) -> bool:
     if not left_terms or not right_terms:
         return False
     return len(left_terms & right_terms) / len(left_terms | right_terms) >= NEAR_DUPLICATE_THRESHOLD
+
+
+def response_token_budget(question: str, configured_limit: object = 300) -> int:
+    """Bound ordinary answers while preserving room for explicitly detailed requests."""
+    maximum = configured_limit if isinstance(configured_limit, int) and configured_limit > 0 else 300
+    if EXPLICIT_DETAIL_REQUEST.search(question):
+        return maximum
+    return min(maximum, DEFAULT_ANSWER_TOKEN_BUDGET)
+
+
+def correct_known_jnnce_expansion(answer: str) -> str:
+    """Correct a known hallucinated expansion without changing other wording."""
+    return INCORRECT_JNNCE_EXPANSION.sub(
+        "Jawaharlal Nehru National College of Engineering", answer
+    )
 
 
 def is_casual_message(question: str) -> bool:
@@ -373,6 +399,24 @@ class JNNCERAGPipeline:
         if self.index is None:
             self.index, self.metadata, self.embedding_model = semantic_search.load_data()
 
+    def _generate(
+        self,
+        question: str,
+        messages: list[dict[str, str]],
+        *,
+        temperature: float | None = None,
+    ) -> Generation:
+        config = getattr(self.llm_client, "config", None)
+        configured_limit = getattr(config, "max_tokens", 300)
+        options: dict[str, Any] = {
+            "max_tokens": response_token_budget(question, configured_limit),
+        }
+        if temperature is not None:
+            options["temperature"] = temperature
+        generation = self.llm_client.generate(messages, **options)
+        corrected = correct_known_jnnce_expansion(generation.text)
+        return replace(generation, text=corrected) if corrected != generation.text else generation
+
     def answer(
         self,
         question: str,
@@ -404,7 +448,8 @@ class JNNCERAGPipeline:
                 generation=None,
             )
         if is_casual_message(question):
-            generation = self.llm_client.generate(
+            generation = self._generate(
+                question,
                 build_general_messages(question, conversation),
                 temperature=0.4,
             )
@@ -456,7 +501,8 @@ class JNNCERAGPipeline:
             or curated_programme_grounding
             or has_relevant_context(retrieval_question, retrieved)
         ):
-            generation = self.llm_client.generate(
+            generation = self._generate(
+                question,
                 build_general_messages(question, conversation),
                 temperature=0.4,
             )
@@ -469,7 +515,10 @@ class JNNCERAGPipeline:
                 generation=generation,
             )
 
-        generation = self.llm_client.generate(build_messages(question, selected, conversation))
+        generation = self._generate(
+            question,
+            build_messages(question, selected, conversation),
+        )
         source_details = source_details_for_chunks(selected, self.metadata, retrieval_question)
         sources = [source["url"] for source in source_details]
         return AnswerResult(

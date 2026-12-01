@@ -3,7 +3,11 @@ from unittest.mock import Mock, patch
 
 from rag.llm_client import Generation
 from rag.prompt import GENERAL_SYSTEM_PROMPT, SYSTEM_PROMPT, build_messages
-from rag.rag_pipeline import JNNCERAGPipeline
+from rag.rag_pipeline import (
+    JNNCERAGPipeline,
+    correct_known_jnnce_expansion,
+    response_token_budget,
+)
 
 
 class GroundingTests(unittest.TestCase):
@@ -58,6 +62,21 @@ class GroundingTests(unittest.TestCase):
         messages = llm.generate.call_args.args[0]
         self.assertEqual(messages[0]["content"], GENERAL_SYSTEM_PROMPT)
         self.assertNotIn("An unrelated event", " ".join(message["content"] for message in messages))
+
+
+class AnswerQualityTests(unittest.TestCase):
+    def test_default_answers_have_a_lower_token_budget(self):
+        self.assertEqual(response_token_budget("Tell me about JNNCE", 300), 140)
+        self.assertEqual(response_token_budget("Tell me about JNNCE", 100), 100)
+
+    def test_explicit_detail_request_can_use_configured_budget(self):
+        self.assertEqual(response_token_budget("Explain this in detail", 300), 300)
+
+    def test_known_wrong_jnnce_expansion_is_corrected(self):
+        wrong = "JNNCE (Jnanajyothi Nrupatunga Nanjundappa College of Engineering)"
+        expected = "JNNCE (Jawaharlal Nehru National College of Engineering)"
+        self.assertEqual(correct_known_jnnce_expansion(wrong), expected)
+        self.assertEqual(correct_known_jnnce_expansion("JNNCE is in Shivamogga."), "JNNCE is in Shivamogga.")
 
 
 if __name__ == "__main__":
