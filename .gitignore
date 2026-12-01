@@ -6,6 +6,7 @@ __pycache__/
 
 # Virtual Environment
 .venv/
+.venv-1/
 
 # VS Code
 .vscode/
@@ -15,12 +16,25 @@ __pycache__/
 
 # Environment Variables
 .env
+.env.*
+!.env.example
+*.key
+secrets/
+credentials/
 
 # Database Cache
 database/cache/
 
 # AI Models
 models/
+*.gguf
+temp_gguf_split/
 
 # Temporary Files
 *.tmp
+.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+.codex-build/
+*.tsbuildinfo

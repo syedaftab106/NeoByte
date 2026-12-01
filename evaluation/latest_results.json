@@ -1,0 +1,1704 @@
+{
+  "summary": {
+    "case_count": 37,
+    "hit_at_1": 35,
+    "hit_at_5": 36,
+    "hit_at_10": 37,
+    "selected_context_hit": 37,
+    "mean_reciprocal_rank": 0.9633204633204634,
+    "categories": {
+      "admissions": {
+        "case_count": 7,
+        "hit_at_5": 6,
+        "selected_context_hit": 7
+      },
+      "contacts": {
+        "case_count": 1,
+        "hit_at_5": 1,
+        "selected_context_hit": 1
+      },
+      "eee_department": {
+        "case_count": 20,
+        "hit_at_5": 20,
+        "selected_context_hit": 20
+      },
+      "student_support": {
+        "case_count": 9,
+        "hit_at_5": 9,
+        "selected_context_hit": 9
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "sp_programmes",
+      "category": "admissions",
+      "query": "Which BE programmes and seat intakes does JNNCE offer for 2026-27?",
+      "relevant_ids": [
+        "student_parent_2026_ug_programmes"
+      ],
+      "rank": 7,
+      "hit_at_1": false,
+      "hit_at_5": false,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 0.14285714285714285,
+      "top_results": [
+        {
+          "id": "academics_29ae4b7f_0001",
+          "title": "POST GRADUATE PROGRAMME",
+          "score": 0.7402
+        },
+        {
+          "id": "eee_board_2026_intake",
+          "title": "EEE sanctioned intake",
+          "score": 0.735
+        },
+        {
+          "id": "academics_3a314d7d_0001",
+          "title": "UNDER GRADUATE PROGRAMME",
+          "score": 0.7232
+        },
+        {
+          "id": "academics_3a314d7d_0002",
+          "title": "UNDER GRADUATE PROGRAMME",
+          "score": 0.6783
+        },
+        {
+          "id": "academics_29ae4b7f_0002",
+          "title": "POST GRADUATE PROGRAMME",
+          "score": 0.6212
+        }
+      ],
+      "selected_ids": [
+        "student_parent_2026_ug_programmes"
+      ]
+    },
+    {
+      "id": "sp_rank",
+      "category": "student_support",
+      "query": "Who got the EEE first rank in 2026?",
+      "relevant_ids": [
+        "student_parent_eee_rank_2026"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "student_parent_eee_rank_2026",
+          "title": "EEE first rank achievement in 2026: Dhanyashree B.M.",
+          "score": 1.0496
+        },
+        {
+          "id": "eee_board_2026_established",
+          "title": "EEE department profile as of 01-04-2026",
+          "score": 0.5877
+        },
+        {
+          "id": "eee_board_2026_technical_01_chandrashekhara",
+          "title": "EEE technical staff: Mr. Chandrashekhara S.",
+          "score": 0.5853
+        },
+        {
+          "id": "eee_board_2026_placements",
+          "title": "EEE placement counts by academic year",
+          "score": 0.5814
+        },
+        {
+          "id": "eee_board_2026_faculty_10_vidyashankar",
+          "title": "EEE faculty: Mr. Vidyashankar. M.",
+          "score": 0.5785
+        }
+      ],
+      "selected_ids": [
+        "student_parent_eee_rank_2026"
+      ]
+    },
+    {
+      "id": "sp_eligibility",
+      "category": "admissions",
+      "query": "What are the eligibility requirements for first-year BE admission?",
+      "relevant_ids": [
+        "student_parent_2026_ug_eligibility"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "student_parent_2026_ug_eligibility",
+          "title": "BE eligibility and entry routes for 2026-27",
+          "score": 0.7407
+        },
+        {
+          "id": "student_parent_2026_pg_programmes",
+          "title": "MBA and MCA admissions, eligibility, and fees",
+          "score": 0.4354
+        },
+        {
+          "id": "student_parent_2026_ug_documents",
+          "title": "BE admission document checklist",
+          "score": 0.3838
+        },
+        {
+          "id": "academics_3a314d7d_0002",
+          "title": "UNDER GRADUATE PROGRAMME",
+          "score": 0.3731
+        },
+        {
+          "id": "student_parent_2026_ug_fees",
+          "title": "2026-27 BE fee guidance and management tuition",
+          "score": 0.3571
+        }
+      ],
+      "selected_ids": [
+        "student_parent_2026_ug_eligibility"
+      ]
+    },
+    {
+      "id": "sp_fees",
+      "category": "admissions",
+      "query": "How much is the BE management quota tuition fee?",
+      "relevant_ids": [
+        "student_parent_2026_ug_fees"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "student_parent_2026_ug_fees",
+          "title": "2026-27 BE fee guidance and management tuition",
+          "score": 0.4917
+        },
+        {
+          "id": "academics_3a314d7d_0002",
+          "title": "UNDER GRADUATE PROGRAMME",
+          "score": 0.4625
+        },
+        {
+          "id": "academics_29ae4b7f_0001",
+          "title": "POST GRADUATE PROGRAMME",
+          "score": 0.4487
+        },
+        {
+          "id": "admissions_766b6cad_0001",
+          "title": "FEE PAYMENT",
+          "score": 0.4396
+        },
+        {
+          "id": "student_parent_fee_payment",
+          "title": "How to pay JNNCE college fees",
+          "score": 0.4049
+        }
+      ],
+      "selected_ids": [
+        "student_parent_2026_ug_fees"
+      ]
+    },
+    {
+      "id": "sp_documents",
+      "category": "admissions",
+      "query": "Which original documents should I bring for BE admission?",
+      "relevant_ids": [
+        "student_parent_2026_ug_documents"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "student_parent_2026_ug_documents",
+          "title": "BE admission document checklist",
+          "score": 0.7192
+        },
+        {
+          "id": "academics_3a314d7d_0003",
+          "title": "UNDER GRADUATE PROGRAMME",
+          "score": 0.423
+        },
+        {
+          "id": "academics_29ae4b7f_0001",
+          "title": "POST GRADUATE PROGRAMME",
+          "score": 0.4027
+        },
+        {
+          "id": "academics_29ae4b7f_0002",
+          "title": "POST GRADUATE PROGRAMME",
+          "score": 0.3851
+        },
+        {
+          "id": "student_parent_scholarships_status",
+          "title": "Scholarship notices and how to check current eligibility",
+          "score": 0.2778
+        }
+      ],
+      "selected_ids": [
+        "student_parent_2026_ug_documents"
+      ]
+    },
+    {
+      "id": "sp_postgraduate",
+      "category": "admissions",
+      "query": "Does JNNCE offer MBA and MCA, and what is the eligibility?",
+      "relevant_ids": [
+        "student_parent_2026_pg_programmes"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "student_parent_2026_pg_programmes",
+          "title": "MBA and MCA admissions, eligibility, and fees",
+          "score": 0.6651
+        },
+        {
+          "id": "student_parent_2026_ug_eligibility",
+          "title": "BE eligibility and entry routes for 2026-27",
+          "score": 0.5998
+        },
+        {
+          "id": "departments_54b379b9_0001",
+          "title": "MASTER OF COMPUTER APPLICATIONS",
+          "score": 0.5072
+        },
+        {
+          "id": "academics_29ae4b7f_0002",
+          "title": "POST GRADUATE PROGRAMME",
+          "score": 0.4545
+        },
+        {
+          "id": "student_parent_2026_admissions_contacts",
+          "title": "2026-27 admission help desk contacts and hours",
+          "score": 0.4072
+        }
+      ],
+      "selected_ids": [
+        "academics_29ae4b7f_0002",
+        "departments_54b379b9_0001",
+        "student_parent_2026_pg_programmes",
+        "student_parent_2026_ug_eligibility"
+      ]
+    },
+    {
+      "id": "sp_admission_contacts",
+      "category": "admissions",
+      "query": "How do I contact the JNNCE admission help desk?",
+      "relevant_ids": [
+        "student_parent_2026_admissions_contacts"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "student_parent_2026_admissions_contacts",
+          "title": "2026-27 admission help desk contacts and hours",
+          "score": 0.7913
+        },
+        {
+          "id": "student_parent_contact_address",
+          "title": "JNNCE address and main contact",
+          "score": 0.7815
+        },
+        {
+          "id": "admissions_3301b979_0001",
+          "title": "CONTACT DETAILS (ADMISSION)",
+          "score": 0.7132
+        },
+        {
+          "id": "other_b0e03bb5_0001",
+          "title": "JNNCE Help Line Page",
+          "score": 0.6398
+        },
+        {
+          "id": "contact_44c4af65_0001",
+          "title": "CONTACT DETAILS",
+          "score": 0.6003
+        }
+      ],
+      "selected_ids": [
+        "admissions_3301b979_0001",
+        "other_b0e03bb5_0001",
+        "student_parent_2026_admissions_contacts",
+        "student_parent_contact_address"
+      ]
+    },
+    {
+      "id": "sp_fee_payment",
+      "category": "admissions",
+      "query": "How should a first-year CET student pay the college fees?",
+      "relevant_ids": [
+        "student_parent_fee_payment"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "student_parent_fee_payment",
+          "title": "How to pay JNNCE college fees",
+          "score": 0.5446
+        },
+        {
+          "id": "admissions_766b6cad_0001",
+          "title": "FEE PAYMENT",
+          "score": 0.3527
+        },
+        {
+          "id": "other_b0e03bb5_0002",
+          "title": "JNNCE Help Line Page",
+          "score": 0.296
+        },
+        {
+          "id": "student_parent_2026_ug_fees",
+          "title": "2026-27 BE fee guidance and management tuition",
+          "score": 0.2957
+        },
+        {
+          "id": "academics_3a314d7d_0002",
+          "title": "UNDER GRADUATE PROGRAMME",
+          "score": 0.2846
+        }
+      ],
+      "selected_ids": [
+        "admissions_766b6cad_0001",
+        "student_parent_fee_payment"
+      ]
+    },
+    {
+      "id": "sp_hostel",
+      "category": "student_support",
+      "query": "What hostel accommodation is available for boys and girls?",
+      "relevant_ids": [
+        "student_parent_hostel"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "student_parent_hostel",
+          "title": "JNNCE hostel facilities and contacts",
+          "score": 0.4646
+        },
+        {
+          "id": "facilities_32114f76_0001",
+          "title": "Hostel",
+          "score": 0.4364
+        },
+        {
+          "id": "eee_board_2026_student_strength",
+          "title": "EEE student strength by year",
+          "score": 0.4231
+        },
+        {
+          "id": "general_information_3840b15a_0003",
+          "title": "About JNNCE",
+          "score": 0.4047
+        },
+        {
+          "id": "facilities_b9cda224_0001",
+          "title": "Guest House",
+          "score": 0.293
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_student_strength",
+        "facilities_32114f76_0001",
+        "general_information_3840b15a_0003",
+        "student_parent_hostel"
+      ]
+    },
+    {
+      "id": "sp_transport",
+      "category": "student_support",
+      "query": "Does the college run buses for students?",
+      "relevant_ids": [
+        "student_parent_transport"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "student_parent_transport",
+          "title": "Student bus and campus transport",
+          "score": 0.497
+        },
+        {
+          "id": "facilities_afb05f97_0001",
+          "title": "Transport",
+          "score": 0.3762
+        },
+        {
+          "id": "facilities_4f379235_0001",
+          "title": "JNNCE -FACILITIES",
+          "score": 0.3594
+        },
+        {
+          "id": "student_support_500a4ee0_0001",
+          "title": "JNNCE Staff & Students Co-operative Society",
+          "score": 0.2681
+        },
+        {
+          "id": "student_parent_fee_payment",
+          "title": "How to pay JNNCE college fees",
+          "score": 0.264
+        }
+      ],
+      "selected_ids": [
+        "facilities_4f379235_0001",
+        "facilities_afb05f97_0001",
+        "student_parent_transport"
+      ]
+    },
+    {
+      "id": "sp_library",
+      "category": "student_support",
+      "query": "What are the JNNCE library hours and borrowing services?",
+      "relevant_ids": [
+        "student_parent_library"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "student_parent_library",
+          "title": "Library hours and student borrowing",
+          "score": 0.5665
+        },
+        {
+          "id": "facilities_d63f9345_0001",
+          "title": "JNNCE - LIBRARY AND INFORMATION CENTER",
+          "score": 0.4056
+        },
+        {
+          "id": "departments_961fabb3_0008",
+          "title": "COMPUTER SCIENCE AND ENGINEERING",
+          "score": 0.2671
+        },
+        {
+          "id": "student_parent_2026_admissions_contacts",
+          "title": "2026-27 admission help desk contacts and hours",
+          "score": 0.2633
+        },
+        {
+          "id": "departments_be4ef242_0007",
+          "title": "CIVIL ENGINEERING",
+          "score": 0.2617
+        }
+      ],
+      "selected_ids": [
+        "facilities_d63f9345_0001",
+        "student_parent_library"
+      ]
+    },
+    {
+      "id": "sp_mentoring",
+      "category": "student_support",
+      "query": "How does student mentoring work at JNNCE?",
+      "relevant_ids": [
+        "student_parent_mentoring"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "student_parent_mentoring",
+          "title": "Faculty mentoring and academic support",
+          "score": 0.533
+        },
+        {
+          "id": "student_support_f23f4560_0001",
+          "title": "Mentoring Scheme",
+          "score": 0.4457
+        },
+        {
+          "id": "general_information_3840b15a_0004",
+          "title": "About JNNCE",
+          "score": 0.4228
+        },
+        {
+          "id": "departments_f01864e9_0002",
+          "title": "MANAGEMENT STUDIES",
+          "score": 0.4109
+        },
+        {
+          "id": "general_information_3840b15a_0006",
+          "title": "About JNNCE",
+          "score": 0.3649
+        }
+      ],
+      "selected_ids": [
+        "departments_f01864e9_0002",
+        "general_information_3840b15a_0004",
+        "student_parent_mentoring",
+        "student_support_f23f4560_0001"
+      ]
+    },
+    {
+      "id": "sp_anti_ragging",
+      "category": "student_support",
+      "query": "How can a student report ragging or get help?",
+      "relevant_ids": [
+        "student_parent_anti_ragging"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "student_parent_anti_ragging",
+          "title": "Anti-ragging support and reporting",
+          "score": 0.4882
+        },
+        {
+          "id": "student_support_4670477f_0001",
+          "title": "ANTIRAGGING",
+          "score": 0.2972
+        },
+        {
+          "id": "student_support_f23f4560_0001",
+          "title": "Mentoring Scheme",
+          "score": 0.2697
+        },
+        {
+          "id": "other_b0e03bb5_0001",
+          "title": "JNNCE Help Line Page",
+          "score": 0.2515
+        },
+        {
+          "id": "student_parent_mentoring",
+          "title": "Faculty mentoring and academic support",
+          "score": 0.2475
+        }
+      ],
+      "selected_ids": [
+        "student_parent_anti_ragging"
+      ]
+    },
+    {
+      "id": "sp_scholarships",
+      "category": "student_support",
+      "query": "Where can I find current scholarship eligibility and notices?",
+      "relevant_ids": [
+        "student_parent_scholarships_status"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "student_parent_scholarships_status",
+          "title": "Scholarship notices and how to check current eligibility",
+          "score": 0.551
+        },
+        {
+          "id": "student_parent_2026_ug_eligibility",
+          "title": "BE eligibility and entry routes for 2026-27",
+          "score": 0.516
+        },
+        {
+          "id": "student_parent_2026_ug_documents",
+          "title": "BE admission document checklist",
+          "score": 0.2955
+        },
+        {
+          "id": "student_parent_2026_pg_programmes",
+          "title": "MBA and MCA admissions, eligibility, and fees",
+          "score": 0.2859
+        },
+        {
+          "id": "departments_7ca414ec_0011",
+          "title": "ELECTRONICS AND COMMUNICATION ENGINEERING",
+          "score": 0.2853
+        }
+      ],
+      "selected_ids": [
+        "student_parent_2026_ug_eligibility",
+        "student_parent_scholarships_status"
+      ]
+    },
+    {
+      "id": "sp_placements",
+      "category": "student_support",
+      "query": "What placement training and internship support does JNNCE provide?",
+      "relevant_ids": [
+        "student_parent_placements_status"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "student_parent_placements_status",
+          "title": "Placement training, internships, and placement data",
+          "score": 0.579
+        },
+        {
+          "id": "general_information_3840b15a_0004",
+          "title": "About JNNCE",
+          "score": 0.4886
+        },
+        {
+          "id": "departments_f01864e9_0002",
+          "title": "MANAGEMENT STUDIES",
+          "score": 0.4805
+        },
+        {
+          "id": "placements_05706097_0008",
+          "title": "PLACEMENT",
+          "score": 0.4477
+        },
+        {
+          "id": "departments_60a96b12_0016",
+          "title": "INFORMATION SCIENCE AND ENGINEERING",
+          "score": 0.4263
+        }
+      ],
+      "selected_ids": [
+        "departments_f01864e9_0002",
+        "general_information_3840b15a_0004",
+        "placements_05706097_0008",
+        "student_parent_placements_status"
+      ]
+    },
+    {
+      "id": "sp_exams",
+      "category": "student_support",
+      "query": "Which university regulations govern JNNCE examinations?",
+      "relevant_ids": [
+        "student_parent_exam_vtu"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "student_parent_exam_vtu",
+          "title": "Examinations and VTU regulations",
+          "score": 0.538
+        },
+        {
+          "id": "academics_748b22a9_0002",
+          "title": "Exam",
+          "score": 0.3173
+        },
+        {
+          "id": "student_parent_fee_payment",
+          "title": "How to pay JNNCE college fees",
+          "score": 0.3135
+        },
+        {
+          "id": "student_parent_2026_ug_eligibility",
+          "title": "BE eligibility and entry routes for 2026-27",
+          "score": 0.2836
+        },
+        {
+          "id": "admissions_211d7c1e_0001",
+          "title": "UNDER GRADUATE PROGRAMME",
+          "score": 0.283
+        }
+      ],
+      "selected_ids": [
+        "student_parent_exam_vtu"
+      ]
+    },
+    {
+      "id": "sp_address",
+      "category": "contacts",
+      "query": "What is the postal address of JNNCE in Shivamogga?",
+      "relevant_ids": [
+        "student_parent_contact_address"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "student_parent_contact_address",
+          "title": "JNNCE address and main contact",
+          "score": 0.4881
+        },
+        {
+          "id": "contact_0e4aaac2_0001",
+          "title": "CONTACT US",
+          "score": 0.424
+        },
+        {
+          "id": "general_information_b10fd5d1_0001",
+          "title": "PHOTO GALLERY",
+          "score": 0.3243
+        },
+        {
+          "id": "general_information_9494f304_0001",
+          "title": "Message From President, NES",
+          "score": 0.3122
+        },
+        {
+          "id": "general_information_9494f304_0002",
+          "title": "Message From President, NES",
+          "score": 0.2981
+        }
+      ],
+      "selected_ids": [
+        "contact_0e4aaac2_0001",
+        "general_information_9494f304_0001",
+        "general_information_b10fd5d1_0001",
+        "student_parent_contact_address"
+      ]
+    },
+    {
+      "id": "eee_establishment",
+      "category": "eee_department",
+      "query": "When was the EEE department established?",
+      "relevant_ids": [
+        "eee_board_2026_established"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_established",
+          "title": "EEE department profile as of 01-04-2026",
+          "score": 1.0381
+        },
+        {
+          "id": "eee_board_2026_library",
+          "title": "EEE department library",
+          "score": 0.6963
+        },
+        {
+          "id": "eee_board_2026_research_centre",
+          "title": "EEE department research centre",
+          "score": 0.6937
+        },
+        {
+          "id": "eee_board_2026_services",
+          "title": "Services rendered by the EEE department",
+          "score": 0.6816
+        },
+        {
+          "id": "eee_board_2026_intake",
+          "title": "EEE sanctioned intake",
+          "score": 0.6759
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_established",
+        "eee_board_2026_library"
+      ]
+    },
+    {
+      "id": "eee_hod",
+      "category": "eee_department",
+      "query": "Who is the current head of the EEE department?",
+      "relevant_ids": [
+        "eee_board_2026_hod"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_hod",
+          "title": "EEE faculty: Dr. H.B. Suresh — Professor & Head",
+          "score": 1.1275
+        },
+        {
+          "id": "departments_ee4d184d_0011",
+          "title": "ELECTRICAL AND ELECTRONICS ENGINEERING",
+          "score": 0.7895
+        },
+        {
+          "id": "departments_ee4d184d_0007",
+          "title": "ELECTRICAL AND ELECTRONICS ENGINEERING",
+          "score": 0.7573
+        },
+        {
+          "id": "eee_board_2026_intake",
+          "title": "EEE sanctioned intake",
+          "score": 0.6869
+        },
+        {
+          "id": "eee_board_2026_established",
+          "title": "EEE department profile as of 01-04-2026",
+          "score": 0.6304
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_hod"
+      ]
+    },
+    {
+      "id": "eee_intake",
+      "category": "eee_department",
+      "query": "How many students can EEE admit each year?",
+      "relevant_ids": [
+        "eee_board_2026_intake"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_intake",
+          "title": "EEE sanctioned intake",
+          "score": 0.8675
+        },
+        {
+          "id": "eee_board_2026_student_strength",
+          "title": "EEE student strength by year",
+          "score": 0.855
+        },
+        {
+          "id": "eee_board_2026_established",
+          "title": "EEE department profile as of 01-04-2026",
+          "score": 0.6372
+        },
+        {
+          "id": "eee_board_2026_placements",
+          "title": "EEE placement counts by academic year",
+          "score": 0.6342
+        },
+        {
+          "id": "eee_board_2026_workshops",
+          "title": "EEE FDP and workshops in the last five years",
+          "score": 0.6005
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_intake",
+        "eee_board_2026_student_strength",
+        "student_parent_eee_rank_2026"
+      ]
+    },
+    {
+      "id": "eee_student_strength",
+      "category": "eee_department",
+      "query": "How many students are enrolled in each year of EEE?",
+      "relevant_ids": [
+        "eee_board_2026_student_strength"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_student_strength",
+          "title": "EEE student strength by year",
+          "score": 1.0757
+        },
+        {
+          "id": "eee_board_2026_intake",
+          "title": "EEE sanctioned intake",
+          "score": 0.6597
+        },
+        {
+          "id": "eee_board_2026_established",
+          "title": "EEE department profile as of 01-04-2026",
+          "score": 0.6523
+        },
+        {
+          "id": "eee_board_2026_placements",
+          "title": "EEE placement counts by academic year",
+          "score": 0.6442
+        },
+        {
+          "id": "eee_board_2026_student_forums",
+          "title": "EEE student forums",
+          "score": 0.6194
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_student_strength"
+      ]
+    },
+    {
+      "id": "eee_faculty_strength",
+      "category": "eee_department",
+      "query": "How many professors and assistant professors are in EEE?",
+      "relevant_ids": [
+        "eee_board_2026_faculty_strength"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_faculty_strength",
+          "title": "EEE faculty strength",
+          "score": 1.0554
+        },
+        {
+          "id": "eee_board_2026_faculty_05_soumya",
+          "title": "EEE faculty: Ms. K.T. Soumya",
+          "score": 0.8742
+        },
+        {
+          "id": "eee_board_2026_faculty_02_thejaswi",
+          "title": "EEE faculty: Dr. A.H. Thejaswi",
+          "score": 0.8696
+        },
+        {
+          "id": "eee_board_2026_faculty_10_vidyashankar",
+          "title": "EEE faculty: Mr. Vidyashankar. M.",
+          "score": 0.8633
+        },
+        {
+          "id": "eee_board_2026_faculty_03_shailashree",
+          "title": "EEE faculty: Ms. Shailashree K.",
+          "score": 0.8611
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_faculty_05_soumya",
+        "eee_board_2026_faculty_strength"
+      ]
+    },
+    {
+      "id": "eee_faculty_veeresha",
+      "category": "eee_department",
+      "query": "Who is Dr. K.B. Veeresha in the EEE department?",
+      "relevant_ids": [
+        "eee_board_2026_faculty_07_veeresha"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_faculty_07_veeresha",
+          "title": "EEE faculty: Dr. K.B. Veeresha",
+          "score": 0.8001
+        },
+        {
+          "id": "eee_board_2026_hod",
+          "title": "EEE faculty: Dr. H.B. Suresh — Professor & Head",
+          "score": 0.6307
+        },
+        {
+          "id": "eee_board_2026_faculty_02_thejaswi",
+          "title": "EEE faculty: Dr. A.H. Thejaswi",
+          "score": 0.6214
+        },
+        {
+          "id": "eee_board_2026_established",
+          "title": "EEE department profile as of 01-04-2026",
+          "score": 0.6101
+        },
+        {
+          "id": "eee_board_2026_faculty_12_chandan",
+          "title": "EEE faculty: Mr. Chandan K.R.",
+          "score": 0.5526
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_faculty_07_veeresha",
+        "eee_board_2026_hod"
+      ]
+    },
+    {
+      "id": "eee_faculty_soumya",
+      "category": "eee_department",
+      "query": "Tell me about Ms. K.T. Soumya, EEE faculty.",
+      "relevant_ids": [
+        "eee_board_2026_faculty_05_soumya"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_faculty_05_soumya",
+          "title": "EEE faculty: Ms. K.T. Soumya",
+          "score": 1.4142
+        },
+        {
+          "id": "eee_board_2026_faculty_09_supritha",
+          "title": "EEE faculty: Ms. M.R. Supritha",
+          "score": 1.0269
+        },
+        {
+          "id": "eee_board_2026_faculty_03_shailashree",
+          "title": "EEE faculty: Ms. Shailashree K.",
+          "score": 1.0211
+        },
+        {
+          "id": "eee_board_2026_faculty_08_manjula",
+          "title": "EEE faculty: Ms. M.G. Manjula",
+          "score": 1.015
+        },
+        {
+          "id": "eee_board_2026_faculty_11_padmashree",
+          "title": "EEE faculty: Ms. Padmashree H.R.",
+          "score": 1.0095
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_faculty_05_soumya",
+        "eee_board_2026_faculty_09_supritha"
+      ]
+    },
+    {
+      "id": "eee_staff_strength",
+      "category": "eee_department",
+      "query": "How many technical and supporting staff work in EEE?",
+      "relevant_ids": [
+        "eee_board_2026_technical_staff_strength"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_technical_staff_strength",
+          "title": "EEE technical and supporting staff strength",
+          "score": 1.0483
+        },
+        {
+          "id": "eee_board_2026_support_02_pawan_kumar",
+          "title": "EEE supporting staff: Mr. Pawan Kumar",
+          "score": 0.8854
+        },
+        {
+          "id": "eee_board_2026_support_03_rushvanth_kambli",
+          "title": "EEE supporting staff: Mr. Rushvanth H. Kambli",
+          "score": 0.8721
+        },
+        {
+          "id": "eee_board_2026_support_01_hanumanthappa",
+          "title": "EEE supporting staff: Mr. K. Hanumanthappa",
+          "score": 0.8678
+        },
+        {
+          "id": "eee_board_2026_technical_01_chandrashekhara",
+          "title": "EEE technical staff: Mr. Chandrashekhara S.",
+          "score": 0.8279
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_support_02_pawan_kumar",
+        "eee_board_2026_technical_staff_strength"
+      ]
+    },
+    {
+      "id": "eee_facilities",
+      "category": "eee_department",
+      "query": "What computer equipment and e-facilities are available in EEE?",
+      "relevant_ids": [
+        "eee_board_2026_e_facilities"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_e_facilities",
+          "title": "EEE e-facilities",
+          "score": 0.8505
+        },
+        {
+          "id": "eee_board_2026_laboratories",
+          "title": "EEE laboratories and Simulation Lab & Computer Centre",
+          "score": 0.6082
+        },
+        {
+          "id": "departments_ee4d184d_0009",
+          "title": "ELECTRICAL AND ELECTRONICS ENGINEERING",
+          "score": 0.5592
+        },
+        {
+          "id": "eee_board_2026_software",
+          "title": "Software used by the EEE department",
+          "score": 0.5537
+        },
+        {
+          "id": "eee_board_2026_student_forums",
+          "title": "EEE student forums",
+          "score": 0.5488
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_e_facilities",
+        "eee_board_2026_laboratories"
+      ]
+    },
+    {
+      "id": "eee_labs",
+      "category": "eee_department",
+      "query": "List the laboratories in the EEE department.",
+      "relevant_ids": [
+        "eee_board_2026_laboratories"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_laboratories",
+          "title": "EEE laboratories and Simulation Lab & Computer Centre",
+          "score": 0.8611
+        },
+        {
+          "id": "departments_ee4d184d_0009",
+          "title": "ELECTRICAL AND ELECTRONICS ENGINEERING",
+          "score": 0.6483
+        },
+        {
+          "id": "eee_board_2026_established",
+          "title": "EEE department profile as of 01-04-2026",
+          "score": 0.6221
+        },
+        {
+          "id": "eee_board_2026_research_centre",
+          "title": "EEE department research centre",
+          "score": 0.6153
+        },
+        {
+          "id": "eee_board_2026_software",
+          "title": "Software used by the EEE department",
+          "score": 0.6094
+        }
+      ],
+      "selected_ids": [
+        "departments_ee4d184d_0009",
+        "eee_board_2026_laboratories"
+      ]
+    },
+    {
+      "id": "eee_research",
+      "category": "eee_department",
+      "query": "What are the EEE department research centre achievements?",
+      "relevant_ids": [
+        "eee_board_2026_research_centre"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_research_centre",
+          "title": "EEE department research centre",
+          "score": 0.8688
+        },
+        {
+          "id": "student_parent_eee_rank_2026",
+          "title": "EEE first rank achievement in 2026: Dhanyashree B.M.",
+          "score": 0.6711
+        },
+        {
+          "id": "eee_board_2026_laboratories",
+          "title": "EEE laboratories and Simulation Lab & Computer Centre",
+          "score": 0.6357
+        },
+        {
+          "id": "eee_board_2026_established",
+          "title": "EEE department profile as of 01-04-2026",
+          "score": 0.601
+        },
+        {
+          "id": "eee_board_2026_services",
+          "title": "Services rendered by the EEE department",
+          "score": 0.5671
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_laboratories",
+        "eee_board_2026_research_centre",
+        "student_parent_eee_rank_2026"
+      ]
+    },
+    {
+      "id": "eee_workshops",
+      "category": "eee_department",
+      "query": "How many faculty development workshops were conducted by EEE?",
+      "relevant_ids": [
+        "eee_board_2026_workshops"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_workshops",
+          "title": "EEE FDP and workshops in the last five years",
+          "score": 1.0494
+        },
+        {
+          "id": "eee_board_2026_faculty_05_soumya",
+          "title": "EEE faculty: Ms. K.T. Soumya",
+          "score": 0.7541
+        },
+        {
+          "id": "eee_board_2026_faculty_10_vidyashankar",
+          "title": "EEE faculty: Mr. Vidyashankar. M.",
+          "score": 0.7525
+        },
+        {
+          "id": "eee_board_2026_faculty_12_chandan",
+          "title": "EEE faculty: Mr. Chandan K.R.",
+          "score": 0.751
+        },
+        {
+          "id": "eee_board_2026_faculty_02_thejaswi",
+          "title": "EEE faculty: Dr. A.H. Thejaswi",
+          "score": 0.7502
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_faculty_05_soumya",
+        "eee_board_2026_workshops"
+      ]
+    },
+    {
+      "id": "eee_forums",
+      "category": "eee_department",
+      "query": "Which student forums or associations are available in EEE?",
+      "relevant_ids": [
+        "eee_board_2026_student_forums"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_student_forums",
+          "title": "EEE student forums",
+          "score": 0.8844
+        },
+        {
+          "id": "eee_board_2026_student_strength",
+          "title": "EEE student strength by year",
+          "score": 0.544
+        },
+        {
+          "id": "eee_board_2026_support_01_hanumanthappa",
+          "title": "EEE supporting staff: Mr. K. Hanumanthappa",
+          "score": 0.5172
+        },
+        {
+          "id": "eee_board_2026_e_facilities",
+          "title": "EEE e-facilities",
+          "score": 0.5155
+        },
+        {
+          "id": "eee_board_2026_faculty_05_soumya",
+          "title": "EEE faculty: Ms. K.T. Soumya",
+          "score": 0.514
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_student_forums"
+      ]
+    },
+    {
+      "id": "eee_placements",
+      "category": "eee_department",
+      "query": "How many EEE students were placed in recent academic years?",
+      "relevant_ids": [
+        "eee_board_2026_placements"
+      ],
+      "rank": 2,
+      "hit_at_1": false,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 0.5,
+      "top_results": [
+        {
+          "id": "eee_board_2026_student_strength",
+          "title": "EEE student strength by year",
+          "score": 0.7975
+        },
+        {
+          "id": "eee_board_2026_placements",
+          "title": "EEE placement counts by academic year",
+          "score": 0.664
+        },
+        {
+          "id": "eee_board_2026_established",
+          "title": "EEE department profile as of 01-04-2026",
+          "score": 0.6265
+        },
+        {
+          "id": "eee_board_2026_intake",
+          "title": "EEE sanctioned intake",
+          "score": 0.605
+        },
+        {
+          "id": "student_parent_eee_rank_2026",
+          "title": "EEE first rank achievement in 2026: Dhanyashree B.M.",
+          "score": 0.6045
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_placements",
+        "eee_board_2026_student_strength",
+        "student_parent_eee_rank_2026"
+      ]
+    },
+    {
+      "id": "eee_software",
+      "category": "eee_department",
+      "query": "Which software tools are used in the EEE department?",
+      "relevant_ids": [
+        "eee_board_2026_software"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_software",
+          "title": "Software used by the EEE department",
+          "score": 0.8825
+        },
+        {
+          "id": "eee_board_2026_e_facilities",
+          "title": "EEE e-facilities",
+          "score": 0.5352
+        },
+        {
+          "id": "eee_board_2026_established",
+          "title": "EEE department profile as of 01-04-2026",
+          "score": 0.535
+        },
+        {
+          "id": "eee_board_2026_research_centre",
+          "title": "EEE department research centre",
+          "score": 0.5306
+        },
+        {
+          "id": "eee_board_2026_services",
+          "title": "Services rendered by the EEE department",
+          "score": 0.5279
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_software"
+      ]
+    },
+    {
+      "id": "eee_mou",
+      "category": "eee_department",
+      "query": "How many MoUs does the EEE department have?",
+      "relevant_ids": [
+        "eee_board_2026_mou"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_mou",
+          "title": "EEE MoU count",
+          "score": 0.735
+        },
+        {
+          "id": "eee_board_2026_established",
+          "title": "EEE department profile as of 01-04-2026",
+          "score": 0.6674
+        },
+        {
+          "id": "eee_board_2026_library",
+          "title": "EEE department library",
+          "score": 0.6555
+        },
+        {
+          "id": "eee_board_2026_services",
+          "title": "Services rendered by the EEE department",
+          "score": 0.6509
+        },
+        {
+          "id": "eee_board_2026_research_centre",
+          "title": "EEE department research centre",
+          "score": 0.6495
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_established",
+        "eee_board_2026_mou"
+      ]
+    },
+    {
+      "id": "eee_books",
+      "category": "eee_department",
+      "query": "How many books has the EEE department published?",
+      "relevant_ids": [
+        "eee_board_2026_books"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_books",
+          "title": "EEE books published",
+          "score": 0.8331
+        },
+        {
+          "id": "eee_board_2026_library",
+          "title": "EEE department library",
+          "score": 0.6962
+        },
+        {
+          "id": "eee_board_2026_journal_papers",
+          "title": "EEE journal papers published",
+          "score": 0.6392
+        },
+        {
+          "id": "eee_board_2026_established",
+          "title": "EEE department profile as of 01-04-2026",
+          "score": 0.547
+        },
+        {
+          "id": "eee_board_2026_research_centre",
+          "title": "EEE department research centre",
+          "score": 0.541
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_books",
+        "eee_board_2026_library"
+      ]
+    },
+    {
+      "id": "eee_journals",
+      "category": "eee_department",
+      "query": "How many national and international journal papers has EEE published?",
+      "relevant_ids": [
+        "eee_board_2026_journal_papers"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_journal_papers",
+          "title": "EEE journal papers published",
+          "score": 0.887
+        },
+        {
+          "id": "eee_board_2026_books",
+          "title": "EEE books published",
+          "score": 0.5809
+        },
+        {
+          "id": "eee_board_2026_library",
+          "title": "EEE department library",
+          "score": 0.523
+        },
+        {
+          "id": "eee_board_2026_e_facilities",
+          "title": "EEE e-facilities",
+          "score": 0.4794
+        },
+        {
+          "id": "eee_board_2026_workshops",
+          "title": "EEE FDP and workshops in the last five years",
+          "score": 0.4745
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_books",
+        "eee_board_2026_journal_papers"
+      ]
+    },
+    {
+      "id": "eee_grants",
+      "category": "eee_department",
+      "query": "What research grants has EEE received?",
+      "relevant_ids": [
+        "eee_board_2026_grants"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_grants",
+          "title": "EEE grants received",
+          "score": 0.8769
+        },
+        {
+          "id": "eee_board_2026_research_centre",
+          "title": "EEE department research centre",
+          "score": 0.6042
+        },
+        {
+          "id": "eee_board_2026_library",
+          "title": "EEE department library",
+          "score": 0.5289
+        },
+        {
+          "id": "eee_board_2026_faculty_10_vidyashankar",
+          "title": "EEE faculty: Mr. Vidyashankar. M.",
+          "score": 0.5222
+        },
+        {
+          "id": "eee_board_2026_support_03_rushvanth_kambli",
+          "title": "EEE supporting staff: Mr. Rushvanth H. Kambli",
+          "score": 0.5169
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_grants",
+        "eee_board_2026_research_centre"
+      ]
+    },
+    {
+      "id": "eee_services",
+      "category": "eee_department",
+      "query": "What consultancy or campus services does the EEE department provide?",
+      "relevant_ids": [
+        "eee_board_2026_services"
+      ],
+      "rank": 1,
+      "hit_at_1": true,
+      "hit_at_5": true,
+      "hit_at_10": true,
+      "context_hit": true,
+      "reciprocal_rank": 1.0,
+      "top_results": [
+        {
+          "id": "eee_board_2026_services",
+          "title": "Services rendered by the EEE department",
+          "score": 0.8552
+        },
+        {
+          "id": "eee_board_2026_established",
+          "title": "EEE department profile as of 01-04-2026",
+          "score": 0.5497
+        },
+        {
+          "id": "eee_board_2026_support_02_pawan_kumar",
+          "title": "EEE supporting staff: Mr. Pawan Kumar",
+          "score": 0.5315
+        },
+        {
+          "id": "eee_board_2026_library",
+          "title": "EEE department library",
+          "score": 0.5292
+        },
+        {
+          "id": "eee_board_2026_research_centre",
+          "title": "EEE department research centre",
+          "score": 0.5292
+        }
+      ],
+      "selected_ids": [
+        "eee_board_2026_established",
+        "eee_board_2026_services"
+      ]
+    }
+  ]
+}

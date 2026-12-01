@@ -1,0 +1,268 @@
+import unittest
+import io
+import wave
+from types import SimpleNamespace
+from unittest import mock
+
+from fastapi.testclient import TestClient
+
+from api.main import MAX_AUDIO_BYTES, _load_campus_records, create_app
+from rag.llm_client import Generation
+from rag.rag_pipeline import JNNCERAGPipeline
+
+
+class FakePipeline:
+    def answer(self, question, history=None):
+        self.history = history or []
+        return SimpleNamespace(
+            answer="The EEE sanctioned intake is 60.",
+            sources=["https://jnnce.ac.in/jnndemo/depteee.html"],
+            retrieved_chunks=[{}, {}, {}],
+            selected_chunks=[{}],
+        )
+
+
+def sample_wav():
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(8000)
+        audio.writeframes(b"\x00\x00")
+    return buffer.getvalue()
+
+
+class ApiTests(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(create_app(lambda: FakePipeline()))
+
+    def test_health(self):
+        response = self.client.get("/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})
+
+    def test_eee_summary_and_people_list_use_recalculated_faculty_roster(self):
+        _load_campus_records.cache_clear()
+        response = self.client.get("/api/v1/campus/journeys")
+        self.assertEqual(response.status_code, 200)
+        eee = response.json()["eee"]
+        faculty = [
+            record for record in eee["records"]
+            if record["details"].get("staff_group") == "faculty"
+        ]
+        people = [
+            record for record in eee["records"]
+            if record["category"] in {"eee_faculty", "eee_technical_staff", "eee_supporting_staff"}
+        ]
+        self.assertEqual(eee["summary"]["faculty_count"], 11)
+        self.assertEqual(eee["summary"]["faculty_strength"], {
+            "Professors": 2,
+            "Assoc. Professors": 1,
+            "Asst. Professors": 8,
+        })
+        self.assertEqual(len(faculty), 11)
+        self.assertEqual(len(people), 20)
+        self.assertEqual(eee["summary"]["total_student_strength"], 249)
+
+    def test_public_config_never_returns_backend_secrets(self):
+        response = self.client.get("/api/v1/config")
+        self.assertEqual(response.status_code, 200)
+        body = response.text.lower()
+        self.assertNotIn("groq_api_key", body)
+        self.assertNotIn("test-secret", body)
+
+    def test_chat_returns_answer_sources_and_counts(self):
+        response = self.client.post("/api/v1/chat", json={"question": "What is EEE intake?"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["answer"], "The EEE sanctioned intake is 60.")
+        self.assertEqual(response.json()["sources"], ["https://jnnce.ac.in/jnndemo/depteee.html"])
+        self.assertEqual(response.json()["retrieved_count"], 3)
+        self.assertEqual(response.json()["selected_count"], 1)
+        self.assertEqual(response.json()["source_details"], [])
+
+    def test_empty_question_is_rejected(self):
+        response = self.client.post("/api/v1/chat", json={"question": "   "})
+        self.assertEqual(response.status_code, 422)
+
+    def test_api_response_does_not_include_secret_or_prompt(self):
+        response = self.client.post("/api/v1/chat", json={"question": "What is EEE intake?"})
+        body = response.text.lower()
+        self.assertNotIn("groq_api_key", body)
+        self.assertNotIn("test-secret", body)
+        self.assertNotIn("system_prompt", body)
+        self.assertNotIn("retrieved_context", body)
+
+    def test_chat_runs_rag_with_a_mocked_groq_client(self):
+        groq_client = mock.Mock()
+        groq_client.generate.return_value = Generation(
+            text="The EEE sanctioned intake is 60.",
+            elapsed_seconds=0.01,
+        )
+        pipeline = JNNCERAGPipeline(llm_client=groq_client)
+        app = create_app(lambda: pipeline)
+        retrieved = [{
+            "score": 0.9,
+            "semantic_score": 0.8,
+            "data": {
+                "id": "eee-intake",
+                "title": "EEE department",
+                "category": "departments",
+                "source": "https://jnnce.ac.in/jnndemo/depteee.html",
+                "content": "The department has sanctioned intake of 60.",
+            },
+        }]
+        with mock.patch(
+            "rag.rag_pipeline.semantic_search.load_data",
+            return_value=(object(), [], object()),
+        ):
+            with mock.patch(
+                "rag.rag_pipeline.semantic_search.search",
+                return_value=retrieved,
+            ):
+                response = TestClient(app).post(
+                    "/api/v1/chat", json={"question": "What is EEE intake?"}
+                )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["answer"], "The EEE sanctioned intake is 60.")
+        self.assertEqual(response.json()["source_details"][0]["title"], "EEE department")
+        self.assertEqual(
+            response.json()["source_details"][0]["url"],
+            "https://jnnce.ac.in/jnndemo/depteee.html",
+        )
+        groq_client.generate.assert_called_once()
+
+    def test_chat_accepts_bounded_conversation_history(self):
+        pipeline = FakePipeline()
+        client = TestClient(create_app(lambda: pipeline))
+        response = client.post("/api/v1/chat", json={
+            "question": "And the intake?",
+            "conversation_id": "chat-1",
+            "history": [{"role": "user", "content": "Tell me about EEE."}],
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(pipeline.history, [{"role": "user", "content": "Tell me about EEE."}])
+
+    def test_transcription_uses_injected_server_provider(self):
+        class FakeTranscriber:
+            def transcribe(self, filename, audio, content_type):
+                self.arguments = (filename, audio, content_type)
+                return "What is the intake of EEE?"
+
+        transcriber = FakeTranscriber()
+        client = TestClient(create_app(
+            lambda: FakePipeline(),
+            transcription_factory=lambda: transcriber,
+        ))
+        response = client.post(
+            "/api/v1/voice/transcribe",
+            files={"audio": ("question.webm", b"fake-audio", "audio/webm")},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"text": "What is the intake of EEE?"})
+        self.assertEqual(transcriber.arguments[0], "recording.webm")
+
+    def test_transcription_rejects_unsupported_file_types_and_empty_uploads(self):
+        client = TestClient(create_app(lambda: FakePipeline()))
+        unsupported = client.post(
+            "/api/v1/voice/transcribe",
+            files={"audio": ("notes.txt", b"hello", "text/plain")},
+        )
+        empty = client.post(
+            "/api/v1/voice/transcribe",
+            files={"audio": ("question.wav", b"", "audio/wav")},
+        )
+        self.assertEqual(unsupported.status_code, 415)
+        self.assertEqual(empty.status_code, 400)
+
+    def test_transcription_rejects_audio_over_the_upload_limit(self):
+        client = TestClient(create_app(lambda: FakePipeline()))
+        response = client.post(
+            "/api/v1/voice/transcribe",
+            files={"audio": ("question.webm", b"x" * (MAX_AUDIO_BYTES + 1), "audio/webm")},
+        )
+        self.assertEqual(response.status_code, 413)
+
+    def test_speech_prepare_preserves_native_digits_when_requested(self):
+        response = self.client.post("/api/v1/voice/prepare", json={
+            "text": "નમસ્કાર 21",
+            "normalize_numbers": False,
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"text": "નમસ્કાર 21"})
+
+    def test_synthesis_returns_valid_wav_and_rejects_malformed_provider_audio(self):
+        class FakeTTS:
+            def __init__(self, audio):
+                self.audio = audio
+
+            def synthesize(self, text):
+                return self.audio
+
+        valid_client = TestClient(create_app(
+            lambda: FakePipeline(), tts_factory=lambda: FakeTTS(sample_wav()),
+        ))
+        valid = valid_client.post("/api/v1/voice/synthesize", json={"text": "A short reply."})
+        self.assertEqual(valid.status_code, 200)
+        self.assertEqual(valid.headers["content-type"], "audio/wav")
+        self.assertTrue(valid.content.startswith(b"RIFF") and valid.content[8:12] == b"WAVE")
+
+        invalid_client = TestClient(create_app(
+            lambda: FakePipeline(), tts_factory=lambda: FakeTTS(b"RIFFmalformed"),
+        ))
+        invalid = invalid_client.post("/api/v1/voice/synthesize", json={"text": "A short reply."})
+        self.assertEqual(invalid.status_code, 502)
+
+    def test_voice_chat_returns_transcript_text_sources_and_temporary_audio_url(self):
+        class FakeTranscriber:
+            def transcribe(self, filename, audio, content_type):
+                return "What is the intake of EEE?"
+
+        class FakeTTS:
+            def synthesize(self, text):
+                return sample_wav()
+
+        client = TestClient(create_app(
+            lambda: FakePipeline(),
+            transcription_factory=FakeTranscriber,
+            tts_factory=FakeTTS,
+        ))
+        response = client.post(
+            "/api/v1/voice/chat",
+            files={"audio": ("question.webm", b"fake-audio", "audio/webm")},
+            data={"conversation_id": "chat-voice", "history": "[]"},
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["transcript"], "What is the intake of EEE?")
+        self.assertEqual(payload["answer"], "The EEE sanctioned intake is 60.")
+        self.assertTrue(payload["audio_url"].startswith("data:audio/wav;base64,"))
+        self.assertIsNone(payload["audio_error"])
+
+    def test_synthesize_returns_non_cached_wav(self):
+        class FakeTTS:
+            def synthesize(self, text):
+                return sample_wav()
+
+        client = TestClient(create_app(
+            lambda: FakePipeline(),
+            tts_factory=FakeTTS,
+        ))
+        response = client.post("/api/v1/voice/synthesize", json={"text": "Hello"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["content-type"], "audio/wav")
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(response.content, sample_wav())
+
+    def test_voice_prepare_returns_speech_only_text_without_mutating_display_payload(self):
+        display_text = "That's amazing 😂. Call me on 9876543210."
+        response = self.client.post("/api/v1/voice/prepare", json={"text": display_text})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"text": "That's amazing. Call me on nine eight seven six five, four three two one zero."},
+        )
+        self.assertIn("😂", display_text)
+
+
+if __name__ == "__main__":
+    unittest.main()

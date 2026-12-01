@@ -1,0 +1,1 @@
+{"model":"D:/Embedded_Local_AI_Robot/models/Qwen3-4B-Q4_K_M.gguf","messages":[{"role":"user","content":"/no_think\nReply with exactly: LOCAL QWEN WORKS"}],"max_tokens":50,"temperature":0,"stream":false}
