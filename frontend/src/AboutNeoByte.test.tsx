@@ -13,7 +13,7 @@ const about = {
 
 describe("About Us", () => {
   it("shows the supplied team and project details without exposing USNs", () => {
-    const markup = renderToStaticMarkup(<AboutNeoByte data={about} onBack={() => undefined} />);
+    const markup = renderToStaticMarkup(<AboutNeoByte data={about} />);
     expect(markup).toContain("About Us");
     expect(markup).toContain(about.description);
     expect(markup).toContain("M Mohammed Safwan");

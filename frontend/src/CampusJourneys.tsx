@@ -68,57 +68,23 @@ function RecordCard({ record, eyebrow, action }: { record: CampusRecord; eyebrow
 
 export function CampusLaunchpad({
   audience,
-  onAudienceChange,
-  onNavigate,
   onAsk,
-  onEnterKiosk,
 }: {
   audience: AudienceRole | "";
-  onAudienceChange: (role: AudienceRole) => void;
-  onNavigate: (view: "admissions" | "department") => void;
   onAsk: (question: string) => void;
-  onEnterKiosk?: () => void;
 }) {
   const prefersReducedMotion = useReducedMotion();
-  const suggestions = audience ? roleSuggestions[audience] : ["How do I apply to JNNCE?", "What can I study in Electrical and Electronics Engineering?", "How can I contact the college?"];
+  const suggestions = audience ? roleSuggestions[audience] : ["How do I apply to JNNCE?", "Which programmes does JNNCE offer?", "What campus facilities are available?"];
 
-  return <div className="campus-home">
-    <m.div className="campus-home-heading" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.34, ease: "easeOut" }}>
-      <div className="campus-home-copy">
-        <p className="eyebrow">NEOBYTE · YOUR CAMPUS COMPANION</p>
-        <h1>{audience ? `Welcome, ${roleNames[audience].toLowerCase()}.` : <>A clearer way to<br /><em>find your place here.</em></>}</h1>
-        <p className="welcome-description">Start with a guided campus journey, or ask Neo anything. College facts include links to their official sources.</p>
-        {onEnterKiosk && <button type="button" className="kiosk-entry-link" onClick={onEnterKiosk}><span aria-hidden="true">▣</span> Open the touch-friendly campus kiosk <span aria-hidden="true">→</span></button>}
-      </div>
+  return <div className="assistant-home">
+    <m.div className="assistant-home-copy" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: "easeOut" }}>
+      <h1>What would you like to know about JNNCE?</h1>
+      <p>Ask Neo about admissions, courses, departments, or campus facilities.</p>
     </m.div>
-
-    <m.section className="audience-picker" aria-labelledby="audience-heading" initial={{ opacity: 0, y: 8 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.18 }} transition={{ delay: 0.04, duration: 0.3, ease: "easeOut" }}>
-      <div><p className="section-kicker">PERSONALIZE YOUR START</p><h2 id="audience-heading">What brings you to JNNCE?</h2></div>
-      <div className="audience-options" role="group" aria-label="Choose your campus role">
-        {(["applicant", "parent", "student"] as AudienceRole[]).map((role) => <m.button type="button" key={role} aria-pressed={audience === role} className={audience === role ? "audience-option selected" : "audience-option"} onClick={() => onAudienceChange(role)} whileHover={prefersReducedMotion ? undefined : { scale: 1.015 }} whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }} transition={{ duration: 0.14 }}>{roleNames[role]}</m.button>)}
-      </div>
+    <m.section className="assistant-home-suggestions" aria-labelledby="assistant-suggestions-heading" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.04, duration: 0.24, ease: "easeOut" }}>
+      <h2 id="assistant-suggestions-heading">Suggested questions</h2>
+      <div className="assistant-suggestion-list">{suggestions.map((question) => <m.button key={question} type="button" className="assistant-suggestion" onClick={() => onAsk(question)} whileHover={prefersReducedMotion ? undefined : { y: -1 }} whileTap={prefersReducedMotion ? undefined : { scale: 0.99 }} transition={{ duration: 0.12 }}>{question}<span aria-hidden="true">↗</span></m.button>)}</div>
     </m.section>
-
-    <m.section className="journey-grid" aria-label="Campus journeys" initial={{ opacity: 0, y: 10 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.14 }} transition={{ delay: 0.06, duration: 0.32, ease: "easeOut" }}>
-      <m.button type="button" className="journey-card journey-card-admissions" onClick={() => onNavigate("admissions")} whileHover={prefersReducedMotion ? undefined : { y: -2 }} whileTap={prefersReducedMotion ? undefined : { scale: 0.992 }} transition={{ type: "spring", stiffness: 420, damping: 34 }}>
-        <span className="journey-card-top"><span className="journey-index">01</span><span className="journey-arrow" aria-hidden="true">↗</span></span>
-        <span className="journey-card-title">Plan your application</span>
-        <span className="journey-card-description">Choose your programme and entry route. Build a saved checklist from JNNCE’s published information.</span>
-        <span className="journey-card-foot">ADMISSIONS GUIDE <span aria-hidden="true">→</span></span>
-      </m.button>
-      <m.button type="button" className="journey-card journey-card-department" onClick={() => onNavigate("department")} whileHover={prefersReducedMotion ? undefined : { y: -2 }} whileTap={prefersReducedMotion ? undefined : { scale: 0.992 }} transition={{ type: "spring", stiffness: 420, damping: 34 }}>
-        <span className="journey-card-top"><span className="journey-index">02</span><span className="journey-arrow" aria-hidden="true">↗</span></span>
-        <span className="journey-card-title">Explore EEE</span>
-        <span className="journey-card-description">Meet the department, browse laboratories and research, and explore student strength and placement figures.</span>
-        <span className="journey-card-foot">DEPARTMENT EXPLORER <span aria-hidden="true">→</span></span>
-      </m.button>
-    </m.section>
-
-    <m.section className="suggested-questions" aria-labelledby="suggestion-heading" initial={{ opacity: 0, y: 8 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ delay: 0.08, duration: 0.3, ease: "easeOut" }}>
-    <div className="suggested-heading"><div><p className="section-kicker">A GOOD PLACE TO BEGIN</p><h2 id="suggestion-heading">{audience ? `For ${audience === "parent" ? "families" : audience === "student" ? "students" : "applicants"}` : "Ask Neo"}</h2></div><span className="online-indicator"><i /> Ready to help</span></div>
-      <div className="suggestion-chips">{suggestions.map((question) => <m.button key={question} type="button" className="suggestion-chip" onClick={() => onAsk(question)} whileHover={prefersReducedMotion ? undefined : { y: -1 }} whileTap={prefersReducedMotion ? undefined : { scale: 0.99 }} transition={{ duration: 0.14 }}>{question}<span aria-hidden="true">↗</span></m.button>)}</div>
-    </m.section>
-    <p className="campus-home-note">Guides are built from curated JNNCE records. Always confirm time-sensitive requirements with the linked official office or page.</p>
   </div>;
 }
 

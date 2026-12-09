@@ -1,6 +1,6 @@
-# Embedded AI Institutional Assistant Robot
+# NeoByte — JNNCE Campus Assistant
 
-A cloud-connected institutional assistant for Jawaharlal Nehru National College of Engineering (JNNCE). It supports two answer paths: friendly general conversation through Groq, and college questions answered from retrieved JNNCE pages and curated official records. The Raspberry Pi or other client uses the HTTP API; it does not need an LLM or the knowledge base locally.
+NeoByte is a cloud-connected campus assistant for Jawaharlal Nehru National College of Engineering (JNNCE). It supports friendly general conversation through Groq and college answers grounded in retrieved JNNCE pages and curated official records. The React dashboard includes text and voice chat, admissions and EEE guides, source references, local conversation history, and a public kiosk. A Raspberry Pi or other client can use the HTTP API without hosting an LLM or the knowledge base locally.
 
 > **Judge demonstration:** “FAISS retrieves the relevant institutional information, while Groq performs the natural-language generation.” Groq does not contain the JNNCE database.
 
