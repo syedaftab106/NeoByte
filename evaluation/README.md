@@ -1,11 +1,23 @@
-# Retrieval evaluation
+# Retrieval and conversation evaluation
 
-Run the benchmark from the project root with the project environment activated:
+Run the existing direct-question retrieval benchmark:
 
 ```powershell
-python scripts/evaluate_retrieval.py --output evaluation/latest_results.json
+python scripts/evaluate_retrieval.py --cases evaluation/retrieval_cases.json --output evaluation/latest_results.json
 ```
 
-The script loads the archived FAISS index, adds the reviewed curated records in memory, and evaluates 37 hand-labeled JNNCE questions. It reports Hit@1, Hit@5, Hit@10, mean reciprocal rank, and whether every expected record reaches the selected RAG context. Each case lists its expected record ID so misses can be reviewed.
+Run the broader labeled conversation set:
 
-This benchmark does not call Groq or measure generated-answer correctness, citation quality, speech-recognition accuracy, latency, or real-user satisfaction. Treat its scores as retrieval results for this question set, not as a general accuracy percentage. The Sentence Transformers model must already be cached or reachable for its first download.
+```powershell
+python scripts/evaluate_retrieval.py --cases evaluation/conversation_cases.json --output evaluation/conversation_results.json
+```
+
+`conversation_cases.json` contains 72 reviewed fixtures: 65 answerable retrieval cases (the 37 existing JNNCE questions plus project records and multi-turn follow-ups) and 7 cases labeled for clarification or general-topic handling. For conversational retrieval cases, `history` and `question` capture the conversation fixture; `retrieval_query` is the expected standalone query after correct reference resolution. It is an oracle input used to measure the existing hybrid retriever, not a test of Groq's rewrite output.
+
+The latest offline run scored Hit@1 60/65 (92.3%), Hit@5 64/65 (98.5%), Hit@10 65/65 (100%), and selected-context coverage 65/65 (100%); mean reciprocal rank was 0.964. One admissions question ranked below the top five, but the curated current-programmes record still reached the selected context. Detailed results are in `conversation_results.json`.
+
+The script checks that expected records reach the selected RAG context and reports Hit@1/5/10, mean reciprocal rank, and selected-context coverage. Clarification and general-chat cases are counted but excluded from retrieval scores. These benchmarks do not call Groq and do not measure generated-answer correctness, citation quality, voice transcription, latency, or user satisfaction. Use the unit tests for deterministic routing, isolation, and grounded-prompt regressions. Live generation behavior still needs a separate evaluation with the configured Groq model and verified outputs.
+
+The script loads the archived FAISS index, adds reviewed curated records in memory, and uses the existing Sentence Transformers model. That model must be cached locally or reachable for its first download.
+
+At runtime, only likely follow-up messages receive a short, low-temperature query-rewrite call. Standalone questions skip it. Rewriting is limited to 20 recent messages and 8,000 history characters; final answer generation receives at most the latest exchange, so older topics cannot compete with current evidence.

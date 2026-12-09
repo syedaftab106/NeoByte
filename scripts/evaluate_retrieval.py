@@ -17,7 +17,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(PROJECT_ROOT / "scraper"))
 
 import semantic_search  # noqa: E402
-from rag.rag_pipeline import select_context  # noqa: E402
+from rag.rag_pipeline import prioritize_project_records, select_context  # noqa: E402
 
 
 DEFAULT_CASES = PROJECT_ROOT / "evaluation" / "retrieval_cases.json"
@@ -38,12 +38,29 @@ def evaluate_case(
     metadata: list[dict[str, Any]],
     model: Any,
 ) -> dict[str, Any]:
-    query = str(case["query"])
-    relevant_ids = {str(value) for value in case["relevant_ids"]}
+    behavior = str(case.get("expected_behavior", "retrieve"))
+    question = str(case.get("question", case.get("query", "")))
+    if behavior != "retrieve":
+        return {
+            "id": case["id"],
+            "category": case["category"],
+            "question": question,
+            "expected_behavior": behavior,
+            "retrieval_scored": False,
+        }
+
+    query = str(case.get("retrieval_query") or case.get("query") or question)
+    relevant_ids = {
+        str(value)
+        for value in case.get("expected_record_ids", case.get("relevant_ids", []))
+    }
+    if not relevant_ids:
+        raise ValueError(f"Retrieval case {case['id']} needs at least one expected record ID.")
     results = semantic_search.search(query, index, metadata, model)
     ranks = relevant_record_ranks(results, relevant_ids)
     rank = max(ranks.values()) if relevant_ids.issubset(ranks) else None
     selected = select_context(results, query, metadata)
+    selected = prioritize_project_records(query, selected, metadata)
     selected_ids = {str(item.get("id", "")) for item in selected}
     context_hit = relevant_ids.issubset(selected_ids)
     reciprocal_rank = sum(1.0 / ranks[item_id] if item_id in ranks else 0.0 for item_id in relevant_ids)
@@ -51,7 +68,10 @@ def evaluate_case(
     return {
         "id": case["id"],
         "category": case["category"],
+        "question": question,
         "query": query,
+        "expected_behavior": behavior,
+        "retrieval_scored": True,
         "relevant_ids": sorted(relevant_ids),
         "rank": rank,
         "hit_at_1": rank == 1,
@@ -76,20 +96,27 @@ def ratio(value: int, total: int) -> str:
 
 
 def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
-    total = len(results)
+    scored = [item for item in results if item.get("retrieval_scored", True)]
+    total = len(scored)
     summary = {
-        "case_count": total,
-        "hit_at_1": sum(bool(item["hit_at_1"]) for item in results),
-        "hit_at_5": sum(bool(item["hit_at_5"]) for item in results),
-        "hit_at_10": sum(bool(item["hit_at_10"]) for item in results),
-        "selected_context_hit": sum(bool(item["context_hit"]) for item in results),
+        "case_count": len(results),
+        "retrieval_case_count": total,
+        "behavior_only_case_count": len(results) - total,
+        "hit_at_1": sum(bool(item["hit_at_1"]) for item in scored),
+        "hit_at_5": sum(bool(item["hit_at_5"]) for item in scored),
+        "hit_at_10": sum(bool(item["hit_at_10"]) for item in scored),
+        "selected_context_hit": sum(bool(item["context_hit"]) for item in scored),
         "mean_reciprocal_rank": (
-            sum(float(item["reciprocal_rank"]) for item in results) / total if total else 0.0
+            sum(float(item["reciprocal_rank"]) for item in scored) / total if total else 0.0
         ),
         "categories": {},
+        "expected_behaviors": {},
     }
     category_cases: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    behavior_counts: dict[str, int] = defaultdict(int)
     for item in results:
+        behavior_counts[str(item.get("expected_behavior", "retrieve"))] += 1
+    for item in scored:
         category_cases[str(item["category"])].append(item)
     for category, cases in sorted(category_cases.items()):
         size = len(cases)
@@ -98,6 +125,7 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
             "hit_at_5": sum(bool(item["hit_at_5"]) for item in cases),
             "selected_context_hit": sum(bool(item["context_hit"]) for item in cases),
         }
+    summary["expected_behaviors"] = dict(sorted(behavior_counts.items()))
     return summary
 
 
@@ -116,15 +144,21 @@ def main() -> int:
     index, metadata, model = semantic_search.load_data()
     known_ids = {str(item.get("id", "")) for item in metadata}
     for case in cases:
-        missing = set(case.get("relevant_ids", [])) - known_ids
+        if case.get("expected_behavior", "retrieve") != "retrieve":
+            continue
+        expected = case.get("expected_record_ids", case.get("relevant_ids", []))
+        missing = set(expected) - known_ids
         if missing:
             raise SystemExit(f"Case {case.get('id')} references missing record IDs: {sorted(missing)}")
 
     results = [evaluate_case(case, index, metadata, model) for case in cases]
     summary = summarize(results)
-    total = summary["case_count"]
+    total = summary["retrieval_case_count"]
 
-    print(f"JNNCE retrieval evaluation: {total} questions")
+    print(
+        f"JNNCE retrieval evaluation: {total} retrieval cases from "
+        f"{summary['case_count']} total labeled cases"
+    )
     print(f"Hit@1:                 {ratio(summary['hit_at_1'], total)}")
     print(f"Hit@5:                 {ratio(summary['hit_at_5'], total)}")
     print(f"Hit@10:                {ratio(summary['hit_at_10'], total)}")
@@ -138,7 +172,7 @@ def main() -> int:
             f"context {ratio(values['selected_context_hit'], size)}"
         )
 
-    failures = [item for item in results if not item["context_hit"]]
+    failures = [item for item in results if item.get("retrieval_scored") and not item["context_hit"]]
     if failures:
         print("\nQuestions whose expected record did not reach selected context:")
         for item in failures:
@@ -146,6 +180,10 @@ def main() -> int:
             print(f"  {item['id']}: {item['query']}\n    expected={item['relevant_ids']}\n    top5={top}")
     else:
         print("\nAll expected records reached the selected RAG context.")
+    print("Behavior-only cases (not scored for retrieval): " + ", ".join(
+        f"{name}={count}" for name, count in summary["expected_behaviors"].items()
+        if name != "retrieve"
+    ))
 
     if args.output:
         output_path = args.output if args.output.is_absolute() else PROJECT_ROOT / args.output

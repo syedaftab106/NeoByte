@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import sys
+import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -17,8 +19,15 @@ if str(SCRAPER_DIR) not in sys.path:
 import semantic_search  # noqa: E402
 
 from rag.admissions_context import curated_ug_programme_records
+from rag.conversation import (
+    bounded_history as bound_conversation_history,
+    contextualize_question,
+    needs_conversation_context as is_follow_up_candidate,
+)
 from rag.llm_client import Generation, GroqLLMClient
 from rag.prompt import build_general_messages, build_messages
+
+logger = logging.getLogger(__name__)
 
 
 MAX_CONTEXT_CHUNKS = 4
@@ -114,9 +123,28 @@ def source_details_for_chunks(
         urls = chunk.get("source_urls")
         if not isinstance(urls, list) or not urls:
             urls = [chunk.get("source", "")]
-        for url_index, url in enumerate(urls):
-            if not isinstance(url, str) or not url.startswith(("https://", "http://")):
-                continue
+        http_urls = [
+            url for url in urls
+            if isinstance(url, str) and url.startswith(("https://", "http://"))
+        ]
+        if not http_urls and chunk.get("source_type") == "user_supplied_project_record":
+            source_label = str(chunk.get("source_label") or chunk.get("source") or "Project information supplied by the user")
+            local_key = f"local:{source_label}:{chunk.get('title', '')}"
+            if local_key not in seen:
+                seen.add(local_key)
+                detail: dict[str, Any] = {
+                    "url": None,
+                    "title": str(chunk.get("title") or "NeoByte project information"),
+                    "domain": "",
+                    "source_label": source_label,
+                    "status": "provided",
+                }
+                excerpt = _evidence_excerpt(chunk.get("content"), query)
+                if excerpt:
+                    detail["excerpt"] = excerpt
+                details.append(detail)
+            continue
+        for url_index, url in enumerate(http_urls):
             key = _source_key(url)
             if key in seen:
                 continue
@@ -125,7 +153,7 @@ def source_details_for_chunks(
             parsed = urlsplit(url)
             detail: dict[str, Any] = {
                 "url": url,
-                "title": str(chunk.get("title") or page.get("title") or "JNNCE source"),
+                "title": str(page.get("title") or chunk.get("title") or "JNNCE source"),
                 "domain": parsed.hostname or "",
                 "status": str(chunk.get("source_status") or page.get("source_status") or "available"),
             }
@@ -176,6 +204,191 @@ def correct_known_jnnce_expansion(answer: str) -> str:
     return INCORRECT_JNNCE_EXPANSION.sub(
         "Jawaharlal Nehru National College of Engineering", answer
     )
+
+
+def latest_exchange(history: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Return only the latest user turn and its assistant response(s)."""
+    last_user_index = next(
+        (index for index in range(len(history) - 1, -1, -1) if history[index].get("role") == "user"),
+        None,
+    )
+    if last_user_index is None:
+        return []
+    return history[last_user_index:][-4:]
+
+
+def is_standalone_plural_they_question(text: str) -> bool:
+    """Keep clearly self-contained general "how do they..." questions new-topic."""
+    if not re.match(r"^(?:how|why)\b", text):
+        return False
+    return bool(re.search(
+        r"\bthey\s+(?:(?:do|does|did|can|could|will|would|should|are|were|have|had)\s+)?"
+        r"(?:make|build|create|cook|prepare|calculate|measure|design|develop|invent|"
+        r"discover|manufacture|construct|grow|produce|perform|generate|form|extract|"
+        r"treat|mix|code|program|write|repair|install|operate|work\s+(?:on|with|in))\s+"
+        r"(?:a|an|the)?\s*[a-z][a-z-]+\b",
+        text,
+    ))
+
+
+def needs_conversation_context(
+    question: str,
+    recent_exchange: list[dict[str, str]] | None = None,
+) -> bool:
+    """Cheap gate for likely follow-ups; semantic resolution happens in the model."""
+    return is_follow_up_candidate(question, recent_exchange)
+
+
+def is_jnnce_information_question(
+    question: str,
+    metadata: list[dict[str, Any]],
+) -> bool:
+    """Route campus questions to retrieval and keep unrelated general chat isolated."""
+    text = re.sub(r"\s+", " ", question.casefold()).strip()
+    has_explicit_jnnce_cue = bool(re.search(
+        r"\b(jnnce|jawaharlal nehru|shivamogga|eee|cse|ece|ise|ete|aiml|rai|mba|mca|pgcet)\b",
+        text,
+    ))
+    if not has_explicit_jnnce_cue and re.search(
+        r"^(?:what is|what are|define|meaning of|explain)\s+(?:an?\s+)?"
+        r"(?:college|campus|admissions?|fees?|departments?|faculty|faculties|professors?|teachers?|lecturers?|"
+        r"placements?|intake|hostels?|scholarships?|laboratory|laboratories|labs?)\b",
+        text,
+    ):
+        return False
+    institutional_terms = re.compile(
+        r"\b(jnnce|college|campus|admission|admissions|cet|comedk|fee|fees|tuition|"
+        r"hostel|department|faculty|faculties|hod|principal|lecturer|professor|teacher|"
+        r"placement|placements|intake|sanctioned|student strength|students in|"
+        r"laboratory|laboratories|labs?|facilities|scholarship|registrar|office|"
+        r"eee|cse|ece|ise|ete|aiml|rai|mba|mca|pgcet)\b"
+    )
+    if institutional_terms.search(text):
+        return True
+
+    project_terms = re.compile(
+        r"\b(neobyte|project (?:details|overview|summary|guide|team|creator|member)|campus assistant)\b"
+    )
+    if project_terms.search(text):
+        return True
+    if is_neobyte_creator_query(text):
+        return True
+    if re.search(r"\b(what|which)\b.{0,30}\b(courses?|programmes?|programs?)\b.{0,30}\b(offered|available)\b", text):
+        return True
+
+    normalized_question = semantic_search.normalize_name_text(text)
+    for item in metadata:
+        if not item.get("person_name"):
+            continue
+        names = [item.get("person_name"), *item.get("query_aliases", [])]
+        for name in names:
+            normalized_name = semantic_search.normalize_name_text(name)
+            if len(normalized_name) >= 5 and normalized_name in normalized_question:
+                return True
+    return False
+
+
+def is_neobyte_creator_query(question: str) -> bool:
+    """Recognize creator questions about NeoByte without hijacking other products."""
+    text = re.sub(r"\s+", " ", question.casefold()).strip()
+    creator_intent = bool(re.search(
+        r"\b(creator|creators|developer|developers|created|built|made)\b", text
+    ))
+    if not creator_intent:
+        return False
+    target_match = re.search(
+        r"\b(?:of|for|created|built|made)\s+"
+        r"(?:(?:the|this|our|your)\s+)?([a-z][a-z0-9_-]*)",
+        text,
+    )
+    external_target = bool(
+        target_match
+        and target_match.group(1) not in {
+            "neobyte", "project", "you", "me", "this", "that", "it", "neo",
+            "campus", "assistant", "ours", "yours",
+        }
+    ) or bool(re.search(
+        r"\b(company|model|foundation model|language model|provider|llm|chatgpt|"
+        r"openai|claude|gemini|perplexity|grok|copilot)\b",
+        text,
+    ))
+    if external_target:
+        return False
+    explicit_product = bool(re.search(
+        r"\b(neobyte|this project|the project|our project|project details|project overview|"
+        r"project summary|campus assistant|this|you|your|our)\b",
+        text,
+    ))
+    if explicit_product:
+        return True
+    return bool(re.search(r"\b(creator|creators|developer|developers)\b", text))
+
+
+def unresolved_reference_reply(
+    question: str,
+    history: list[dict[str, str]],
+    metadata: list[dict[str, Any]],
+) -> str | None:
+    """Ask for the missing referent instead of guessing from unrelated records."""
+    text = re.sub(r"\s+", " ", question.casefold()).strip()
+    person_pronoun = re.search(r"\b(he|him|his|she|her|hers|they|them|their|theirs)\b", text)
+    generic_they_question = is_standalone_plural_they_question(text) and not re.search(
+        r"\b(he|him|his|she|her|hers|them|their|theirs)\b", text
+    )
+    if generic_they_question:
+        person_pronoun = None
+    object_reference = bool(re.search(r"\b(it|its|this|that|these|those|there|same|one|ones)\b", text))
+    minimal_follow_up = bool(re.fullmatch(
+        r"(?:and|then|why|how|what|more|else|what else|anything else|anything more)[?.! ]*",
+        text,
+    ))
+    if not person_pronoun and not minimal_follow_up and not object_reference:
+        return None
+
+    exchange = latest_exchange(history)
+    history_text = " ".join(
+        str(turn.get("content", ""))
+        for turn in exchange
+        if turn.get("role") in {"user", "assistant"}
+    )
+    if person_pronoun:
+        normalized_history = semantic_search.normalise_text(history_text)
+        matched_people: set[str] = set()
+        for item in metadata:
+            person_name = str(item.get("person_name") or "").strip()
+            aliases = [person_name, *item.get("query_aliases", [])] if person_name else []
+            if item.get("fact_type") == "project_overview":
+                aliases.extend(["Ajjanna N. G.", "N.G. Ajjanna", "Ajjanna"])
+            for alias in aliases:
+                alias_text = semantic_search.normalise_text(alias)
+                if len(alias_text) >= 4 and re.search(
+                    rf"(?<![a-z0-9]){re.escape(alias_text)}(?![a-z0-9])",
+                    normalized_history,
+                ):
+                    matched_people.add(person_name or "Prof. Ajjanna N. G.")
+                    break
+        if len(matched_people) > 1:
+            return "Which person are you referring to?"
+        if not matched_people:
+            last_assistant = next(
+                (
+                    str(turn.get("content", "")).casefold()
+                    for turn in reversed(exchange)
+                    if turn.get("role") == "assistant" and turn.get("content", "").strip()
+                ),
+                "",
+            )
+            if not exchange or re.search(r"\b(which person|who are you referring to|which one do you mean)\b", last_assistant):
+                return "Which person are you referring to?"
+
+    if object_reference and not history and not re.search(
+        r"\b(this|that|these|those)\s+[a-z0-9]+\b", text
+    ):
+        return "What are you referring to?"
+
+    if minimal_follow_up and not history:
+        return "What topic would you like me to continue with?"
+    return None
 
 
 def is_casual_message(question: str) -> bool:
@@ -258,25 +471,59 @@ def identity_answer(
     return None
 
 
+def ambiguous_aftab_answer(
+    question: str,
+    history: list[dict[str, str]],
+) -> str | None:
+    """Ask which Aftab is meant when the current turn/history does not resolve it."""
+    if not re.search(r"\baftab\b", question, re.IGNORECASE):
+        return None
+    if re.search(r"\bsayed\s+aftab(?:\s+ahamed)?\b", question, re.IGNORECASE):
+        return None
+
+    related_history = [
+        turn.get("content", "")
+        for turn in history
+        if re.search(r"\baftab\b", turn.get("content", ""), re.IGNORECASE)
+    ]
+    text = " ".join([question, *related_history]).casefold()
+    creator_context = bool(re.search(
+        r"\b(syed|creator|creators|created|built|project|neobyte|team|usn)\b", text
+    ))
+    faculty_context = bool(re.search(
+        r"\b(lecturer|teacher|faculty|professor|staff|department|instructor|ise)\b", text
+    ))
+    if creator_context != faculty_context:
+        return None
+    return (
+        "Do you mean Syed Aftab, a NeoByte creator, or Sayed Aftab Ahamed, "
+        "a JNNCE ISE faculty member?"
+    )
+
+
 def has_relevant_context(question: str, results: list[dict[str, Any]]) -> bool:
-    """Use retrieval confidence and question/content overlap, not a topic word list."""
+    """Require topical support; semantic similarity alone is not evidence."""
     if not results:
         return False
-    candidates = sorted(
-        results,
-        key=lambda result: float(result.get("semantic_score", 0.0)),
-        reverse=True,
-    )
-    best = candidates[0]
-    semantic_score = float(best.get("semantic_score", 0.0))
-    if semantic_score >= MIN_ROUTING_SEMANTIC_SCORE:
-        return True
+    return any(retrieval_item_matches_question(question, candidate) for candidate in results)
+
+
+def retrieval_item_matches_question(question: str, result: dict[str, Any]) -> bool:
+    """Check that a candidate matches the question beyond broad semantic similarity."""
+    item = result.get("data") or {}
+    semantic_score = float(result.get("semantic_score", 0.0))
+    coverage = semantic_search.exact_query_term_coverage(question, item)
+    alias_score = semantic_search.query_alias_match_score(question, item)
+    fact_score = semantic_search.fact_type_match_score(question, item)
+    phrase_score = semantic_search.phrase_match_score(question, item)
+    if fact_score < 0:
+        return False
     return (
-        any(
-            float(candidate.get("semantic_score", 0.0)) >= 0.20
-            and semantic_search.exact_query_term_coverage(question, candidate["data"]) >= 0.25
-            for candidate in candidates
-        )
+        alias_score >= 0.75
+        or fact_score >= 0.8
+        or (semantic_score >= MIN_SEMANTIC_SCORE and coverage >= 0.25)
+        or (semantic_score >= MIN_ROUTING_SEMANTIC_SCORE and coverage >= 0.15)
+        or (semantic_score >= MIN_SEMANTIC_SCORE and phrase_score >= 0.85)
     )
 
 
@@ -343,7 +590,7 @@ def select_context(
     context_limit = max(MAX_CONTEXT_CHUNKS, len(roster_ids))
     per_source_limit = max(MAX_CHUNKS_PER_SOURCE, len(roster_ids))
 
-    top_score = results[0]["score"]
+    top_score: float | None = None
     selected: list[dict[str, Any]] = []
     source_counts: dict[str, int] = {}
     total_characters = 0
@@ -352,9 +599,13 @@ def select_context(
         item = result["data"]
         is_roster_person = item.get("id") in roster_ids
         semantic_score = result.get("semantic_score", 0.0)
+        if query and not is_roster_person and not retrieval_item_matches_question(query, result):
+            continue
+        if top_score is None:
+            top_score = float(result["score"])
         # Keep the leading result, but reject weak tail candidates. Hybrid
         # scores vary by query, hence the relative score guard as well.
-        if not is_roster_person and ((not selected and semantic_score < MIN_SEMANTIC_SCORE) or (selected and (
+        if not is_roster_person and ((not selected and semantic_score < MIN_SEMANTIC_SCORE) or (selected and top_score is not None and (
             semantic_score < MIN_SEMANTIC_SCORE
             or result["score"] < top_score * 0.62
         ))):
@@ -384,6 +635,289 @@ def select_context(
         if len(selected) >= context_limit:
             break
     return selected
+
+
+def prioritize_project_records(
+    question: str,
+    selected: list[dict[str, Any]],
+    metadata: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Keep project-team and placement evidence scoped to the person or task asked about."""
+    project_records = [
+        item for item in metadata
+        if item.get("source_type") == "user_supplied_project_record"
+    ]
+    if not project_records:
+        return selected
+
+    question_text = re.sub(r"\s+", " ", question.casefold()).strip()
+    normalized_question = semantic_search.normalise_text(question_text)
+    creator_records = [item for item in project_records if item.get("fact_type") == "project_creator"]
+    target_creator = None
+    for record in creator_records:
+        aliases = [record.get("person_name", ""), *record.get("query_aliases", [])]
+        for alias in aliases:
+            alias_text = semantic_search.normalise_text(alias)
+            if alias_text and re.search(
+                rf"(?<![a-z0-9]){re.escape(alias_text)}(?![a-z0-9])",
+                normalized_question,
+            ):
+                target_creator = record
+                break
+        if target_creator:
+            break
+
+    placement = next(
+        (item for item in project_records if item.get("fact_type") == "placement"),
+        None,
+    )
+    roster = next(
+        (item for item in project_records if item.get("fact_type") == "project_overview"),
+        None,
+    )
+    requests_placement_info = bool(re.search(
+        r"\b(placement|placements|placed|intern|internship|ppo|stipend|selection)\b",
+        question_text,
+    ))
+    asks_about_ti = bool(re.search(r"\btexas instruments\b", question_text)) or (
+        requests_placement_info and bool(re.search(r"\bti\b", question_text))
+    )
+    asks_about_eee_placements = requests_placement_info and bool(re.search(
+        r"\b(eee|electrical(?: and| &) electronics)\b", question_text
+    ))
+    asks_about_neobyte = bool(re.search(
+        r"\b(neobyte|this project|the project|our project|project details|project overview|"
+        r"project summary|campus assistant)\b",
+        question_text,
+    ))
+    asks_creator_list = is_neobyte_creator_query(question_text) or (
+        asks_about_neobyte
+        and bool(re.search(r"\b(team|member|members)\b", question_text))
+    )
+    asks_project_summary = asks_about_neobyte and bool(re.search(
+        r"\b(about|what|details|overview|summary|describe|description|purpose|feature|features|function|functions|does|do)\b",
+        question_text,
+    ))
+    asks_project_guide = asks_about_neobyte and bool(re.search(
+        r"\b(guide|guided|guidance|supervisor|supervised|mentor|mentored)\b",
+        question_text,
+    ))
+    asks_creator_group_details = asks_about_neobyte and bool(re.search(
+        r"\b(creators|creator team|team members|members|batch|department|branch|"
+        r"college|university|study|studied|from)\b",
+        question_text,
+    ))
+
+    if target_creator:
+        if target_creator.get("person_name") == "Syed Sahil N" and placement:
+            return [target_creator, placement]
+        return [target_creator]
+    if asks_about_ti and placement:
+        sahil = next(
+            (item for item in creator_records if item.get("person_name") == "Syed Sahil N"),
+            None,
+        )
+        scoped: list[dict[str, Any]] = []
+        seen_ids: set[str] = set()
+        for item in [*selected, *[record for record in (placement, sahil) if record is not None]]:
+            record_id = str(item.get("id") or "")
+            if record_id and record_id not in seen_ids:
+                seen_ids.add(record_id)
+                scoped.append(item)
+        return scoped
+    if asks_about_eee_placements and placement:
+        department_placements = [
+            item for item in metadata
+            if item.get("source_type") == "curated_department_board"
+            and item.get("fact_type") == "placements"
+            and item.get("department") == "EEE"
+        ]
+        sahil = next(
+            (item for item in creator_records if item.get("person_name") == "Syed Sahil N"),
+            None,
+        )
+        return [*department_placements, placement, *([sahil] if sahil else [])]
+    if asks_creator_list and roster:
+        return [roster]
+    if (asks_project_guide or asks_creator_group_details) and roster:
+        return [roster]
+    if asks_project_summary and roster:
+        return [roster]
+
+    # Project-team records must never leak into an unrelated JNNCE or general
+    # answer merely because their embeddings happen to rank highly.
+    project_record_ids = {item.get("id") for item in project_records}
+    return [item for item in selected if item.get("id") not in project_record_ids]
+
+
+def project_creator_group_follow_up(
+    question: str,
+    history: list[dict[str, str]],
+    metadata: list[dict[str, Any]],
+) -> tuple[str, dict[str, Any]] | None:
+    """Answer group questions about the creator roster without picking one person."""
+    text = re.sub(r"\s+", " ", question.casefold()).strip()
+    if not re.search(r"\b(they|them|their|those|these)\b", text):
+        return None
+    if not re.search(
+        r"\b(batch|year|from|where|college|university|department|branch|study|studied)\b",
+        text,
+    ):
+        return None
+
+    exchange = latest_exchange(history)
+    previous_user_question = next(
+        (turn.get("content", "") for turn in exchange if turn.get("role") == "user"),
+        "",
+    )
+    exchange_text = " ".join(
+        str(turn.get("content", ""))
+        for turn in exchange
+        if turn.get("role") in {"user", "assistant"}
+    )
+    is_creator_group = is_neobyte_creator_query(previous_user_question) or bool(
+        re.search(r"\bneobyte\b.{0,50}\b(creators|created by|creator team)\b", exchange_text, re.I)
+        or re.search(r"\b(creators|creator team)\b.{0,50}\bneobyte\b", exchange_text, re.I)
+    )
+    if not is_creator_group:
+        return None
+
+    overview = next(
+        (
+            item for item in metadata
+            if item.get("source_type") == "user_supplied_project_record"
+            and item.get("fact_type") == "project_overview"
+            and item.get("creators")
+        ),
+        None,
+    )
+    if not overview:
+        return None
+
+    batch = str(overview.get("batch") or "").strip()
+    department = str(overview.get("department_display") or "").strip()
+    if batch and department:
+        code, separator, name = department.partition("—")
+        department_label = (
+            f"{code.strip()} ({name.strip()})" if separator else department
+        )
+        answer = f"The NeoByte creators are from JNNCE’s {department_label} department, Batch {batch}."
+    elif batch:
+        answer = f"The NeoByte creators are from Batch {batch}."
+    elif department:
+        answer = f"The NeoByte creators are from JNNCE’s {department} department."
+    else:
+        answer = "The available NeoByte project record does not give the creators’ batch or department."
+    return answer, overview
+
+
+def exact_official_person_record(
+    question: str,
+    metadata: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Prefer an exact named-person record over semantically similar staff pages."""
+    query = semantic_search.normalize_name_text(question)
+    candidates: list[tuple[int, int, dict[str, Any]]] = []
+    source_priority = {
+        "curated_department_board": 3,
+        "official_department_page": 2,
+        "official_institution_page": 1,
+    }
+    for item in metadata:
+        name = str(item.get("person_name") or "").strip()
+        if not name or item.get("source_type") not in source_priority:
+            continue
+        normalized_name = semantic_search.normalize_name_text(name)
+        if len(normalized_name) < 5 or normalized_name not in query:
+            continue
+        candidates.append((source_priority[item["source_type"]], len(normalized_name), item))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda candidate: (candidate[0], candidate[1]), reverse=True)
+    return candidates[0][2]
+
+
+def asks_about_neobyte_guide(
+    question: str,
+    metadata: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Resolve questions about who guided NeoByte from the supplied project record."""
+    question_text = re.sub(r"\s+", " ", question.casefold()).strip()
+    if not re.search(r"\b(guide|guided|guidance|supervisor|supervised|mentor|mentored)\b", question_text):
+        return None
+
+    project_context = bool(re.search(
+        r"\b(neobyte|campus assistant|this project|the project|our project)\b",
+        question_text,
+    ))
+    # "Can you guide me with my resume?" is a general request for help, not
+    # a question about NeoByte's academic guide. Require an explicit link
+    # between the assistant and its creation/guide before using that record.
+    assistant_reference = bool(re.search(
+        r"\b(?:your|neo(?:byte)?'s)\s+(?:project\s+)?(?:creation|development|guide)\b"
+        r"|\b(?:guided|mentored|supervised)\s+(?:you|neo(?:byte)?)\b"
+        r"|\bwho\s+(?:is|was)\s+your\s+(?:project\s+)?guide\b",
+        question_text,
+    ))
+    for item in metadata:
+        if item.get("source_type") != "user_supplied_project_record" or item.get("fact_type") != "project_overview":
+            continue
+        guide = str(item.get("guide") or "").strip()
+        aliases = [guide, "Ajjanna N. G.", "N. G. Ajjanna", "N.G. Ajjanna", "Ajjanna"]
+        normalized_question = semantic_search.normalise_text(question_text)
+        mentions_guide = any(
+            (alias_text := semantic_search.normalise_text(alias))
+            and re.search(rf"(?<![a-z0-9]){re.escape(alias_text)}(?![a-z0-9])", normalized_question)
+            for alias in aliases
+        )
+        if guide and (project_context or assistant_reference or mentions_guide):
+            return item
+    return None
+
+
+def neobyte_guide_follow_up_record(
+    question: str,
+    history: list[dict[str, str]],
+    metadata: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Attach the project-guide fact to clear follow-ups about that person."""
+    question_text = re.sub(r"\s+", " ", question.casefold()).strip()
+    minimal_follow_up = bool(re.fullmatch(r"(?:and|what else|anything else|anything more|more|else)[?.! ]*", question_text))
+    person_follow_up = (
+        bool(re.search(r"\b(he|him|his|she|her|they|them|their)\b", question_text))
+        and bool(re.search(r"\b(more|else|done|work|achiev(?:e|ed|ement|ements)|contribut(?:e|ed|ions))\b", question_text))
+    )
+    if not (minimal_follow_up or person_follow_up):
+        return None
+
+    recent_context = " ".join(
+        str(turn.get("content", ""))
+        for turn in latest_exchange(history)
+        if turn.get("role") in {"user", "assistant"}
+    )
+    normalized_context = semantic_search.normalise_text(recent_context)
+    discussed_guide_relationship = (
+        bool(re.search(r"\b(?:neobyte|campus assistant|this project|the project)\b", recent_context, re.I))
+        and bool(re.search(
+            r"\b(?:guide|guided|guidance|supervisor|supervised|mentor|mentored)\b",
+            recent_context,
+            re.I,
+        ))
+    )
+    if not discussed_guide_relationship:
+        return None
+    for item in metadata:
+        if item.get("source_type") != "user_supplied_project_record" or item.get("fact_type") != "project_overview":
+            continue
+        guide = str(item.get("guide") or "").strip()
+        aliases = [guide, "Ajjanna N. G.", "N. G. Ajjanna", "N.G. Ajjanna", "Ajjanna"]
+        if guide and any(
+            (alias_text := semantic_search.normalise_text(alias))
+            and re.search(rf"(?<![a-z0-9]){re.escape(alias_text)}(?![a-z0-9])", normalized_context)
+            for alias in aliases
+        ):
+            return item
+    return None
 
 
 class JNNCERAGPipeline:
@@ -426,8 +960,42 @@ class JNNCERAGPipeline:
         if not question:
             raise ValueError("Please enter a question.")
 
-        conversation = history or []
-        fixed_identity = identity_answer(question, conversation)
+        conversation = bound_conversation_history(history)
+        contextualization_started = time.perf_counter()
+        resolution = contextualize_question(question, conversation, self.llm_client)
+        contextualization_seconds = time.perf_counter() - contextualization_started
+        logger.debug(
+            "Conversation routing mode=%s history_messages=%d question_chars=%d context_ms=%.1f",
+            resolution.mode,
+            len(conversation),
+            len(question),
+            contextualization_seconds * 1000,
+        )
+        if resolution.mode == "clarify":
+            return AnswerResult(
+                answer="Which person or topic are you referring to?",
+                sources=[],
+                source_details=[],
+                selected_chunks=[],
+                retrieved_chunks=[],
+                generation=None,
+            )
+        retrieval_question = resolution.retrieval_query
+        # The rewriter may inspect the bounded thread to find the referent, but
+        # answer generation only needs the latest exchange. This keeps older
+        # unrelated topics from competing with the retrieved evidence.
+        context_history = latest_exchange(conversation) if resolution.mode == "follow_up" else []
+        ambiguous_person = ambiguous_aftab_answer(question, context_history)
+        if ambiguous_person:
+            return AnswerResult(
+                answer=ambiguous_person,
+                sources=[],
+                source_details=[],
+                selected_chunks=[],
+                retrieved_chunks=[],
+                generation=None,
+            )
+        fixed_identity = identity_answer(question, context_history)
         if fixed_identity:
             return AnswerResult(
                 answer=fixed_identity,
@@ -450,7 +1018,7 @@ class JNNCERAGPipeline:
         if is_casual_message(question):
             generation = self._generate(
                 question,
-                build_general_messages(question, conversation),
+                build_general_messages(question, context_history),
                 temperature=0.4,
             )
             return AnswerResult(
@@ -462,20 +1030,58 @@ class JNNCERAGPipeline:
                 generation=generation,
             )
 
-        self._ensure_knowledge_base()
-        retrieval_question = question
-        if len(question.split()) <= 8 and conversation:
-            previous_user_question = next(
-                (
-                    turn.get("content", "").strip()
-                    for turn in reversed(conversation[-6:])
-                    if turn.get("role") == "user" and turn.get("content", "").strip()
-                ),
-                "",
+        clarification = (
+            unresolved_reference_reply(question, [], [])
+            if resolution.mode != "follow_up"
+            else None
+        )
+        if clarification:
+            return AnswerResult(
+                answer=clarification,
+                sources=[],
+                source_details=[],
+                selected_chunks=[],
+                retrieved_chunks=[],
+                generation=None,
             )
-            if previous_user_question:
-                retrieval_question = f"{previous_user_question} {question}"
 
+        self._ensure_knowledge_base()
+
+        if not is_jnnce_information_question(retrieval_question, self.metadata):
+            generation = self._generate(
+                question,
+                build_general_messages(question, context_history),
+                temperature=0.4,
+            )
+            return AnswerResult(
+                answer=generation.text,
+                sources=[],
+                source_details=[],
+                selected_chunks=[],
+                retrieved_chunks=[],
+                generation=generation,
+            )
+
+        named_person_record = exact_official_person_record(retrieval_question, self.metadata)
+        if named_person_record:
+            selected = [named_person_record]
+            generation = self._generate(
+                question,
+                build_messages(question, selected, context_history),
+            )
+            source_details = source_details_for_chunks(
+                selected, self.metadata, retrieval_question
+            )
+            return AnswerResult(
+                answer=generation.text,
+                sources=[source["url"] for source in source_details if source.get("url")],
+                source_details=source_details,
+                selected_chunks=selected,
+                retrieved_chunks=[],
+                generation=generation,
+            )
+
+        retrieval_started = time.perf_counter()
         retrieved = semantic_search.search(
             retrieval_question,
             self.index,
@@ -483,6 +1089,13 @@ class JNNCERAGPipeline:
             self.embedding_model,
         )
         selected = select_context(retrieved, retrieval_question, self.metadata)
+        selected = prioritize_project_records(retrieval_question, selected, self.metadata)
+        logger.debug(
+            "RAG retrieval method=hybrid retrieval_ms=%.1f candidate_ids=%s selected_ids=%s",
+            (time.perf_counter() - retrieval_started) * 1000,
+            [item.get("data", {}).get("id") for item in retrieved[:5]],
+            [item.get("id") for item in selected],
+        )
         curated_fee_grounding = (
             is_admissions_fee_query(retrieval_question)
             and any(
@@ -496,31 +1109,31 @@ class JNNCERAGPipeline:
             and item.get("source_type") == "official_student_parent_current"
             for item in selected
         )
+        curated_project_grounding = any(
+            item.get("source_type") == "user_supplied_project_record"
+            for item in selected
+        )
         if not selected or not (
             curated_fee_grounding
             or curated_programme_grounding
+            or curated_project_grounding
             or has_relevant_context(retrieval_question, retrieved)
         ):
-            generation = self._generate(
-                question,
-                build_general_messages(question, conversation),
-                temperature=0.4,
-            )
             return AnswerResult(
-                answer=generation.text,
+                answer="I couldn’t find a reliable answer to that in the available JNNCE sources.",
                 sources=[],
                 source_details=[],
                 selected_chunks=[],
                 retrieved_chunks=retrieved,
-                generation=generation,
+                generation=None,
             )
 
         generation = self._generate(
             question,
-            build_messages(question, selected, conversation),
+            build_messages(question, selected, context_history),
         )
         source_details = source_details_for_chunks(selected, self.metadata, retrieval_question)
-        sources = [source["url"] for source in source_details]
+        sources = [source["url"] for source in source_details if source.get("url")]
         return AnswerResult(
             answer=generation.text,
             sources=sources,

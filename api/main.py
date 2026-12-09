@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, constr
@@ -37,6 +38,7 @@ logger = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 STUDENT_PARENT_DATA = PROJECT_ROOT / "scraper" / "curated_student_parent.json"
 EEE_BOARD_DATA = PROJECT_ROOT / "scraper" / "curated_eee_department_board.json"
+PROJECT_INFO_DATA = PROJECT_ROOT / "scraper" / "curated_project_records.json"
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
 ALLOWED_AUDIO_TYPES = {
     "audio/webm": ("webm", "audio/webm"),
@@ -74,9 +76,10 @@ class ChatRequest(BaseModel):
 
 
 class SourceReference(BaseModel):
-    url: str
+    url: str | None = None
     title: str
-    domain: str
+    domain: str = ""
+    source_label: str | None = None
     status: str = "available"
     checked_at: str | None = None
     data_as_of: str | None = None
@@ -116,6 +119,22 @@ def _load_campus_records() -> tuple[dict[str, dict], list[dict]]:
         {record["id"]: record for record in student_records if isinstance(record, dict) and "id" in record},
         [record for record in eee_records if isinstance(record, dict)],
     )
+
+
+@lru_cache(maxsize=1)
+def _load_project_records() -> dict[str, dict]:
+    """Load project-team facts and user-supplied placement evidence."""
+    with PROJECT_INFO_DATA.open("r", encoding="utf-8") as source_file:
+        records = json.load(source_file)
+    if not isinstance(records, list) or any(
+        not isinstance(record, dict) or not record.get("id") or not record.get("content")
+        for record in records
+    ):
+        raise ValueError("Curated NeoByte project records must be a JSON array of source records.")
+    by_id = {record["id"]: record for record in records}
+    if len(by_id) != len(records):
+        raise ValueError("Curated NeoByte project record IDs must be unique.")
+    return by_id
 
 
 def _public_campus_record(record: dict) -> dict:
@@ -162,6 +181,7 @@ def _parse_pg_programmes(record: dict) -> list[dict[str, object]]:
 
 def _campus_journey_payload() -> dict[str, object]:
     student_records, eee_records = _load_campus_records()
+    project_records = _load_project_records()
 
     def required(record_id: str) -> dict:
         record = student_records.get(record_id)
@@ -189,6 +209,10 @@ def _campus_journey_payload() -> dict[str, object]:
     faculty_strength = eee_record("eee_board_2026_faculty_strength")
     laboratories = eee_record("eee_board_2026_laboratories")
     placements = eee_record("eee_board_2026_placements")
+    project_about = project_records.get("neobyte_project_about")
+    placement_highlight = project_records.get("neobyte_eee_ti_placement_syed_sahil_n")
+    if project_about is None or placement_highlight is None:
+        raise ValueError("Missing curated NeoByte About or placement record.")
 
     faculty_counts = faculty_strength.get("faculty_strength", {})
     eee_programme = next(
@@ -241,17 +265,34 @@ def _campus_journey_payload() -> dict[str, object]:
                 "student_strength": student_strength.get("student_strength", {}),
                 "faculty_strength": faculty_counts,
                 "placements": placements.get("placements", {}),
+                "placement_highlight": {
+                    "student_name": placement_highlight["student_name"],
+                    "usn": placement_highlight["usn"],
+                    "batch": placement_highlight["batch"],
+                    "company": placement_highlight["company"],
+                    "selection": placement_highlight["selection"],
+                    "internship_stipend_inr_per_month": placement_highlight["internship_stipend_inr_per_month"],
+                    "ppo": placement_highlight["ppo"],
+                    "source_label": placement_highlight["source_label"],
+                },
             },
             "records": [_public_campus_record(record) for record in eee_records],
+        },
+        "about": {
+            "description": project_about["description"],
+            "creators": project_about["creators"],
+            "guide": project_about["guide"],
+            "department": project_about["department_display"],
+            "batch": project_about["batch"],
         },
     }
 
 
 def _history_payload(history: list[HistoryMessage]) -> list[dict[str, str]]:
     try:
-        limit = int(os.getenv("CHAT_HISTORY_LIMIT", "10"))
+        limit = int(os.getenv("CHAT_HISTORY_LIMIT", "20"))
     except ValueError:
-        limit = 10
+        limit = 20
     limit = max(0, min(20, limit))
     return [item.model_dump() for item in history[-limit:]] if limit else []
 
@@ -287,7 +328,7 @@ async def _read_audio(upload: UploadFile) -> tuple[str, str, bytes]:
 
 
 def _parse_form_history(raw: str) -> list[HistoryMessage]:
-    if len(raw) > 32_000:
+    if len(raw) > 48_000:
         raise HTTPException(status_code=413, detail="Conversation context is too large.")
     try:
         value = json.loads(raw or "[]")
@@ -337,6 +378,18 @@ def create_app(
         version="1.1.0",
         description="Grounded JNNCE answers with server-side Groq speech services.",
     )
+    allowed_origins = [
+        origin.strip().rstrip("/")
+        for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
+        if origin.strip()
+    ]
+    if allowed_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=allowed_origins,
+            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_headers=["*"],
+        )
     app.state.pipeline = None
     app.state.pipeline_factory = pipeline_factory or JNNCERAGPipeline
     app.state.transcriber = None
@@ -366,9 +419,9 @@ def create_app(
         stt_model = os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo").strip()
         tts_model = os.getenv("GROQ_TTS_MODEL", ENGLISH_MODEL).strip()
         try:
-            history_limit = max(0, min(20, int(os.getenv("CHAT_HISTORY_LIMIT", "10"))))
+            history_limit = max(0, min(20, int(os.getenv("CHAT_HISTORY_LIMIT", "20"))))
         except ValueError:
-            history_limit = 10
+            history_limit = 20
         return {
             "server_transcription_configured": configured and stt_model in ALLOWED_STT_MODELS,
             "server_speech_configured": configured and tts_model in MODEL_VOICES,

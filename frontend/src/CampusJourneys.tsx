@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import * as m from "motion/react-m";
+import { useReducedMotion } from "motion/react";
 import type { ReactNode, RefObject } from "react";
-import type { AdmissionsJourneyData, AudienceRole, CampusRecord, EeeJourneyData } from "./types";
+import type { AdmissionsJourneyData, AudienceRole, CampusRecord, EeeJourneyData, PlacementHighlight } from "./types";
 
 const CHECKLIST_STORAGE_KEY = "neobyte-admissions-checklists-v1";
 const PLAN_SELECTION_STORAGE_KEY = "neobyte-admissions-selection-v1";
@@ -66,56 +68,23 @@ function RecordCard({ record, eyebrow, action }: { record: CampusRecord; eyebrow
 
 export function CampusLaunchpad({
   audience,
-  onAudienceChange,
-  onNavigate,
   onAsk,
-  onEnterKiosk,
 }: {
   audience: AudienceRole | "";
-  onAudienceChange: (role: AudienceRole) => void;
-  onNavigate: (view: "admissions" | "department") => void;
   onAsk: (question: string) => void;
-  onEnterKiosk?: () => void;
 }) {
-  const suggestions = audience ? roleSuggestions[audience] : ["How do I apply to JNNCE?", "What can I study in Electrical and Electronics Engineering?", "How can I contact the college?"];
+  const prefersReducedMotion = useReducedMotion();
+  const suggestions = audience ? roleSuggestions[audience] : ["How do I apply to JNNCE?", "Which programmes does JNNCE offer?", "What campus facilities are available?"];
 
-  return <div className="campus-home">
-    <div className="campus-home-heading">
-      <div className="campus-home-copy">
-        <p className="eyebrow">NEOBYTE · YOUR CAMPUS COMPANION</p>
-        <h1>{audience ? `Welcome, ${roleNames[audience].toLowerCase()}.` : <>A clearer way to<br /><em>find your place here.</em></>}</h1>
-        <p className="welcome-description">Start with a guided campus journey, or ask Neo anything. College facts include links to their official sources.</p>
-        {onEnterKiosk && <button type="button" className="kiosk-entry-link" onClick={onEnterKiosk}><span aria-hidden="true">▣</span> Open the touch-friendly campus kiosk <span aria-hidden="true">→</span></button>}
-      </div>
-    </div>
-
-    <section className="audience-picker" aria-labelledby="audience-heading">
-      <div><p className="section-kicker">PERSONALIZE YOUR START</p><h2 id="audience-heading">What brings you to JNNCE?</h2></div>
-      <div className="audience-options" role="group" aria-label="Choose your campus role">
-        {(["applicant", "parent", "student"] as AudienceRole[]).map((role) => <button type="button" key={role} aria-pressed={audience === role} className={audience === role ? "audience-option selected" : "audience-option"} onClick={() => onAudienceChange(role)}>{roleNames[role]}</button>)}
-      </div>
-    </section>
-
-    <section className="journey-grid" aria-label="Campus journeys">
-      <button type="button" className="journey-card journey-card-admissions" onClick={() => onNavigate("admissions")}>
-        <span className="journey-card-top"><span className="journey-index">01</span><span className="journey-arrow" aria-hidden="true">↗</span></span>
-        <span className="journey-card-title">Plan your application</span>
-        <span className="journey-card-description">Choose your programme and entry route. Build a saved checklist from JNNCE’s published information.</span>
-        <span className="journey-card-foot">ADMISSIONS GUIDE <span aria-hidden="true">→</span></span>
-      </button>
-      <button type="button" className="journey-card journey-card-department" onClick={() => onNavigate("department")}>
-        <span className="journey-card-top"><span className="journey-index">02</span><span className="journey-arrow" aria-hidden="true">↗</span></span>
-        <span className="journey-card-title">Explore EEE</span>
-        <span className="journey-card-description">Meet the department, browse laboratories and research, and explore student strength and placement figures.</span>
-        <span className="journey-card-foot">DEPARTMENT EXPLORER <span aria-hidden="true">→</span></span>
-      </button>
-    </section>
-
-    <section className="suggested-questions" aria-labelledby="suggestion-heading">
-    <div className="suggested-heading"><div><p className="section-kicker">A GOOD PLACE TO BEGIN</p><h2 id="suggestion-heading">{audience ? `For ${audience === "parent" ? "families" : audience === "student" ? "students" : "applicants"}` : "Ask Neo"}</h2></div><span className="online-indicator"><i /> Ready to help</span></div>
-      <div className="suggestion-chips">{suggestions.map((question) => <button key={question} type="button" className="suggestion-chip" onClick={() => onAsk(question)}>{question}<span aria-hidden="true">↗</span></button>)}</div>
-    </section>
-    <p className="campus-home-note">Guides are built from curated JNNCE records. Always confirm time-sensitive requirements with the linked official office or page.</p>
+  return <div className="assistant-home">
+    <m.div className="assistant-home-copy" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: "easeOut" }}>
+      <h1>What would you like to know about JNNCE?</h1>
+      <p>Ask Neo about admissions, courses, departments, or campus facilities.</p>
+    </m.div>
+    <m.section className="assistant-home-suggestions" aria-labelledby="assistant-suggestions-heading" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.04, duration: 0.24, ease: "easeOut" }}>
+      <h2 id="assistant-suggestions-heading">Suggested questions</h2>
+      <div className="assistant-suggestion-list">{suggestions.map((question) => <m.button key={question} type="button" className="assistant-suggestion" onClick={() => onAsk(question)} whileHover={prefersReducedMotion ? undefined : { y: -1 }} whileTap={prefersReducedMotion ? undefined : { scale: 0.99 }} transition={{ duration: 0.12 }}>{question}<span aria-hidden="true">↗</span></m.button>)}</div>
+    </m.section>
   </div>;
 }
 
@@ -132,10 +101,11 @@ export function KioskLaunchpad({
   onNavigate: (view: "admissions" | "department") => void;
   onAsk: (question: string) => void;
 }) {
+  const prefersReducedMotion = useReducedMotion();
   const questions = audience ? roleSuggestions[audience] : ["How do I apply to JNNCE?", "Which programmes and departments can I explore?", "What campus facilities are available?"];
 
   return <div className="kiosk-home">
-    <section className="kiosk-welcome" aria-labelledby="kiosk-heading">
+    <m.section className="kiosk-welcome" aria-labelledby="kiosk-heading" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: "easeOut" }}>
       <p className="eyebrow">JNNCE · CAMPUS INFORMATION KIOSK</p>
       <h1 ref={headingRef} id="kiosk-heading" tabIndex={-1}>Welcome. What would you like to find?</h1>
       <p>Choose a quick guide, or ask Neo a question. Official records are linked so you can check the details.</p>
@@ -143,23 +113,23 @@ export function KioskLaunchpad({
         <span>Show suggestions for</span>
         {(["applicant", "parent", "student"] as AudienceRole[]).map((role) => <button type="button" key={role} aria-pressed={audience === role} className={audience === role ? "selected" : ""} onClick={() => onAudienceChange(audience === role ? "" : role)}>{roleNames[role]}</button>)}
       </div>
-    </section>
+    </m.section>
 
-    <section className="kiosk-task-grid" aria-label="Campus information guides">
-      <button type="button" className="kiosk-task-card kiosk-task-admissions" onClick={() => onNavigate("admissions")}>
+    <m.section className="kiosk-task-grid" aria-label="Campus information guides" initial={{ opacity: 0, y: 8 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.14 }} transition={{ delay: 0.05, duration: 0.3, ease: "easeOut" }}>
+      <m.button type="button" className="kiosk-task-card kiosk-task-admissions" onClick={() => onNavigate("admissions")} whileHover={prefersReducedMotion ? undefined : { y: -2 }} whileTap={prefersReducedMotion ? undefined : { scale: 0.992 }} transition={{ type: "spring", stiffness: 420, damping: 34 }}>
         <span className="kiosk-task-number">01 · ADMISSIONS</span><strong>Plan an application</strong>
         <span>Choose a programme and entry route. Review a source-linked checklist and next steps.</span><i aria-hidden="true">→</i>
-      </button>
-      <button type="button" className="kiosk-task-card kiosk-task-department" onClick={() => onNavigate("department")}>
+      </m.button>
+      <m.button type="button" className="kiosk-task-card kiosk-task-department" onClick={() => onNavigate("department")} whileHover={prefersReducedMotion ? undefined : { y: -2 }} whileTap={prefersReducedMotion ? undefined : { scale: 0.992 }} transition={{ type: "spring", stiffness: 420, damping: 34 }}>
         <span className="kiosk-task-number">02 · DEPARTMENTS</span><strong>Explore EEE</strong>
         <span>Browse people, laboratories, research and student life from the department records.</span><i aria-hidden="true">→</i>
-      </button>
-    </section>
+      </m.button>
+    </m.section>
 
-    <section className="kiosk-question-starts" aria-labelledby="kiosk-questions-heading">
+    <m.section className="kiosk-question-starts" aria-labelledby="kiosk-questions-heading" initial={{ opacity: 0, y: 8 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.1 }} transition={{ delay: 0.08, duration: 0.3, ease: "easeOut" }}>
       <div><p className="section-kicker">QUICK QUESTIONS</p><h2 id="kiosk-questions-heading">{audience ? `A few useful questions for ${audience === "parent" ? "families" : audience === "student" ? "students" : "applicants"}` : "Or ask Neo"}</h2></div>
-      <div className="kiosk-question-list">{questions.map((question) => <button type="button" key={question} onClick={() => onAsk(question)}>{question}<span aria-hidden="true">↗</span></button>)}</div>
-    </section>
+      <div className="kiosk-question-list">{questions.map((question) => <m.button type="button" key={question} onClick={() => onAsk(question)} whileHover={prefersReducedMotion ? undefined : { y: -1 }} whileTap={prefersReducedMotion ? undefined : { scale: 0.99 }} transition={{ duration: 0.14 }}>{question}<span aria-hidden="true">↗</span></m.button>)}</div>
+    </m.section>
     <p className="kiosk-privacy-note">This browser will clear kiosk chats, role choices and checklists after 3 minutes without activity, following a 20-second warning. Your questions are still sent to the configured assistant service.</p>
   </div>;
 }
@@ -302,7 +272,7 @@ function AdmissionsCheckList({
 
   const greeting = audience === "parent" ? "A family view, with fees and contacts easy to verify." : audience === "student" ? "Helping you find the right next step for a new course." : "A practical, source-linked checklist for your next steps.";
 
-  return <div className="journey-page admissions-page">
+  return <m.div className="journey-page admissions-page" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: "easeOut" }}>
     <div className="journey-page-heading">
       <button type="button" className="back-link" onClick={onBack}>← Campus start</button>
       <p className="eyebrow">GUIDED JOURNEY · ADMISSIONS</p>
@@ -354,7 +324,7 @@ function AdmissionsCheckList({
       </aside>
     </div>
     <p className="data-caveat">Admissions source snapshot · {formatDate(admissions.data_as_of)}. This is a planning aid, not an application, official eligibility decision, or promise of seat availability.</p>
-  </div>;
+  </m.div>;
 }
 
 const departmentTabs = [
@@ -392,6 +362,20 @@ function PlacementChart({ data }: { data: EeeJourneyData["summary"]["placements"
   </div>;
 }
 
+function PlacementHighlightCard({ data, onAsk }: { data: PlacementHighlight; onAsk: (question: string) => void }) {
+  const stipend = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(data.internship_stipend_inr_per_month);
+  return <article className="placement-highlight" aria-labelledby="placement-highlight-heading">
+    <div className="placement-highlight-heading"><div><p className="section-kicker">RECENT PLACEMENT</p><h2 id="placement-highlight-heading">{data.student_name} · {data.company}</h2></div><span className="board-tag">Batch {data.batch}</span></div>
+    <dl className="placement-highlight-facts">
+      <div><dt>Selection</dt><dd>{data.selection}</dd></div>
+      <div><dt>Internship stipend</dt><dd>₹{stipend} per month</dd></div>
+      <div><dt>PPO</dt><dd>{data.ppo}</dd></div>
+      <div><dt>USN</dt><dd>{data.usn}</dd></div>
+    </dl>
+    <div className="placement-highlight-footer"><small>Source: {data.source_label}. No numeric PPO amount is stated on the poster.</small><button type="button" onClick={() => onAsk(`Tell me about Syed Sahil N's EEE department placement at Texas Instruments.`)}>Ask Neo ↗</button></div>
+  </article>;
+}
+
 function DepartmentExplorer({ data, onAsk, onBack }: { data: EeeJourneyData; onAsk: (question: string) => void; onBack: () => void }) {
   const [tab, setTab] = useState<DepartmentTab>("overview");
   const records = useMemo(() => data.records, [data.records]);
@@ -407,7 +391,7 @@ function DepartmentExplorer({ data, onAsk, onBack }: { data: EeeJourneyData; onA
     onAsk(`Tell me more about ${record.title} in the JNNCE EEE department. Use the available official source and explain any missing details.`);
   }
 
-  return <div className="journey-page department-page">
+  return <m.div className="journey-page department-page" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: "easeOut" }}>
     <div className="journey-page-heading department-heading">
       <button type="button" className="back-link" onClick={() => tab === "overview" ? onBack() : setTab("overview")}>{tab === "overview" ? "← Campus start" : "← Department overview"}</button>
       <p className="eyebrow">DEPARTMENT EXPLORER · EEE</p>
@@ -431,6 +415,7 @@ function DepartmentExplorer({ data, onAsk, onBack }: { data: EeeJourneyData; onA
           <div className="hod-card"><span className="hod-monogram" aria-hidden="true">HB</span><div><span>HEAD OF DEPARTMENT</span><strong>{data.summary.hod_person_name}</strong><small>Professor &amp; Head, EEE</small></div></div>
         </div>
         <div className="department-chart-grid"><StrengthChart data={data.summary.student_strength} /><PlacementChart data={data.summary.placements} /></div>
+        <PlacementHighlightCard data={data.summary.placement_highlight} onAsk={onAsk} />
         <div className="quick-discovery-grid">
           {[{ title: "Labs & tools", text: "Laboratories, e-facilities and software", count: facilities.length, tab: "facilities" as const }, { title: "People", text: "Faculty and technical staff", count: people.length, tab: "people" as const }, { title: "Research & student life", text: "Forums, workshops, grants and services", count: research.length, tab: "research" as const }].map((item) => <button type="button" key={item.tab} className="quick-discovery-card" onClick={() => setTab(item.tab)}><span className="discovery-count">{String(item.count).padStart(2, "0")} records</span><strong>{item.title}</strong><span>{item.text}</span><i aria-hidden="true">↗</i></button>)}
         </div>
@@ -438,13 +423,14 @@ function DepartmentExplorer({ data, onAsk, onBack }: { data: EeeJourneyData; onA
         {tab === "people" && <p className="department-tab-intro">Faculty, technical staff and supporting staff transcribed from the EEE information board.</p>}
         {tab === "facilities" && <p className="department-tab-intro">Explore the learning spaces and tools named on the EEE department board.</p>}
         {tab === "research" && <p className="department-tab-intro">Student forums, research activity, placements and services shown in the department snapshot.</p>}
+        {tab === "research" && <PlacementHighlightCard data={data.summary.placement_highlight} onAsk={onAsk} />}
         {tab === "people" && <div className="people-summary"><span><strong>{data.summary.faculty_count}</strong> faculty</span><span><strong>{data.summary.faculty_strength["Professors"] ?? 0}</strong> professors</span><span><strong>{data.summary.faculty_strength["Asst. Professors"] ?? 0}</strong> assistant professors</span></div>}
         <div className="record-grid">{cards.map((record) => <RecordCard key={record.id} record={record} action={<button type="button" className="record-ask" onClick={() => recordAsk(record)}>Ask Neo</button>} />)}</div>
         {cards.length === 0 && <p className="empty-records">No curated records are available in this section yet.</p>}
       </>}
     </section>
     <div className="department-footer"><span>Source snapshot · {formatDate(data.data_as_of)}</span><a href={data.source} target="_blank" rel="noreferrer">Visit official EEE page ↗</a><button type="button" onClick={() => onAsk("Give me a clear overview of the JNNCE Electrical and Electronics Engineering department: its programmes, people, facilities, forums, research, and any data gaps. Use official sources.")}>Ask Neo for a guided overview ↗</button></div>
-  </div>;
+  </m.div>;
 }
 
 export function AdmissionsGuide({

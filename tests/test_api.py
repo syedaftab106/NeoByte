@@ -1,5 +1,6 @@
 import unittest
 import io
+import os
 import wave
 from types import SimpleNamespace
 from unittest import mock
@@ -40,6 +41,18 @@ class ApiTests(unittest.TestCase):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"status": "ok"})
+
+    def test_cors_preflight_allows_only_configured_frontend_origin(self):
+        origin = "https://neobyte-preview.vercel.app"
+        with mock.patch.dict(os.environ, {"CORS_ALLOWED_ORIGINS": origin}):
+            client = TestClient(create_app(lambda: FakePipeline()))
+            response = client.options("/api/v1/config", headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "content-type",
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["access-control-allow-origin"], origin)
 
     def test_eee_summary_and_people_list_use_recalculated_faculty_roster(self):
         _load_campus_records.cache_clear()

@@ -24,6 +24,7 @@ COPY scraper/__init__.py scraper/
 COPY scraper/semantic_search.py scraper/
 COPY scraper/curated_eee_department_board.json scraper/
 COPY scraper/curated_student_parent.json scraper/
+COPY scraper/curated_project_records.json scraper/
 COPY scraper/jnnce_faiss.index scraper/
 COPY scraper/jnnce_metadata.json scraper/
 COPY scraper/jnnce_knowledge_base.json scraper/

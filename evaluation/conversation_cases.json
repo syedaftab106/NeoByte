@@ -1,0 +1,993 @@
+{
+  "version": 1,
+  "description": "Human-reviewed conversational RAG evaluation set. Retrieval cases include a current question, bounded prior-turn fixture, and expected standalone retrieval query. The retrieval query is an oracle label for checking the existing hybrid retriever; it does not test Groq query rewriting or answer generation. Clarify, abstain, and general-chat cases are behavior labels and are excluded from retrieval scores.",
+  "cases": [
+    {
+      "id": "sp_programmes",
+      "category": "admissions",
+      "history": [],
+      "question": "Which BE programmes and seat intakes does JNNCE offer for 2026-27?",
+      "retrieval_query": "Which BE programmes and seat intakes does JNNCE offer for 2026-27?",
+      "expected_record_ids": [
+        "student_parent_2026_ug_programmes"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "sp_rank",
+      "category": "student_support",
+      "history": [],
+      "question": "Who got the EEE first rank in 2026?",
+      "retrieval_query": "Who got the EEE first rank in 2026?",
+      "expected_record_ids": [
+        "student_parent_eee_rank_2026"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "sp_eligibility",
+      "category": "admissions",
+      "history": [],
+      "question": "What are the eligibility requirements for first-year BE admission?",
+      "retrieval_query": "What are the eligibility requirements for first-year BE admission?",
+      "expected_record_ids": [
+        "student_parent_2026_ug_eligibility"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "sp_fees",
+      "category": "admissions",
+      "history": [],
+      "question": "How much is the BE management quota tuition fee?",
+      "retrieval_query": "How much is the BE management quota tuition fee?",
+      "expected_record_ids": [
+        "student_parent_2026_ug_fees"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "sp_documents",
+      "category": "admissions",
+      "history": [],
+      "question": "Which original documents should I bring for BE admission?",
+      "retrieval_query": "Which original documents should I bring for BE admission?",
+      "expected_record_ids": [
+        "student_parent_2026_ug_documents"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "sp_postgraduate",
+      "category": "admissions",
+      "history": [],
+      "question": "Does JNNCE offer MBA and MCA, and what is the eligibility?",
+      "retrieval_query": "Does JNNCE offer MBA and MCA, and what is the eligibility?",
+      "expected_record_ids": [
+        "student_parent_2026_pg_programmes"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "sp_admission_contacts",
+      "category": "admissions",
+      "history": [],
+      "question": "How do I contact the JNNCE admission help desk?",
+      "retrieval_query": "How do I contact the JNNCE admission help desk?",
+      "expected_record_ids": [
+        "student_parent_2026_admissions_contacts"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "sp_fee_payment",
+      "category": "admissions",
+      "history": [],
+      "question": "How should a first-year CET student pay the college fees?",
+      "retrieval_query": "How should a first-year CET student pay the college fees?",
+      "expected_record_ids": [
+        "student_parent_fee_payment"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "sp_hostel",
+      "category": "student_support",
+      "history": [],
+      "question": "What hostel accommodation is available for boys and girls?",
+      "retrieval_query": "What hostel accommodation is available for boys and girls?",
+      "expected_record_ids": [
+        "student_parent_hostel"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "sp_transport",
+      "category": "student_support",
+      "history": [],
+      "question": "Does the college run buses for students?",
+      "retrieval_query": "Does the college run buses for students?",
+      "expected_record_ids": [
+        "student_parent_transport"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "sp_library",
+      "category": "student_support",
+      "history": [],
+      "question": "What are the JNNCE library hours and borrowing services?",
+      "retrieval_query": "What are the JNNCE library hours and borrowing services?",
+      "expected_record_ids": [
+        "student_parent_library"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "sp_mentoring",
+      "category": "student_support",
+      "history": [],
+      "question": "How does student mentoring work at JNNCE?",
+      "retrieval_query": "How does student mentoring work at JNNCE?",
+      "expected_record_ids": [
+        "student_parent_mentoring"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "sp_anti_ragging",
+      "category": "student_support",
+      "history": [],
+      "question": "How can a student report ragging or get help?",
+      "retrieval_query": "How can a student report ragging or get help?",
+      "expected_record_ids": [
+        "student_parent_anti_ragging"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "sp_scholarships",
+      "category": "student_support",
+      "history": [],
+      "question": "Where can I find current scholarship eligibility and notices?",
+      "retrieval_query": "Where can I find current scholarship eligibility and notices?",
+      "expected_record_ids": [
+        "student_parent_scholarships_status"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "sp_placements",
+      "category": "student_support",
+      "history": [],
+      "question": "What placement training and internship support does JNNCE provide?",
+      "retrieval_query": "What placement training and internship support does JNNCE provide?",
+      "expected_record_ids": [
+        "student_parent_placements_status"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "sp_exams",
+      "category": "student_support",
+      "history": [],
+      "question": "Which university regulations govern JNNCE examinations?",
+      "retrieval_query": "Which university regulations govern JNNCE examinations?",
+      "expected_record_ids": [
+        "student_parent_exam_vtu"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "sp_address",
+      "category": "contacts",
+      "history": [],
+      "question": "What is the postal address of JNNCE in Shivamogga?",
+      "retrieval_query": "What is the postal address of JNNCE in Shivamogga?",
+      "expected_record_ids": [
+        "student_parent_contact_address"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_establishment",
+      "category": "eee_department",
+      "history": [],
+      "question": "When was the EEE department established?",
+      "retrieval_query": "When was the EEE department established?",
+      "expected_record_ids": [
+        "eee_board_2026_established"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_hod",
+      "category": "eee_department",
+      "history": [],
+      "question": "Who is the current head of the EEE department?",
+      "retrieval_query": "Who is the current head of the EEE department?",
+      "expected_record_ids": [
+        "eee_board_2026_hod"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_intake",
+      "category": "eee_department",
+      "history": [],
+      "question": "How many students can EEE admit each year?",
+      "retrieval_query": "How many students can EEE admit each year?",
+      "expected_record_ids": [
+        "eee_board_2026_intake"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_student_strength",
+      "category": "eee_department",
+      "history": [],
+      "question": "How many students are enrolled in each year of EEE?",
+      "retrieval_query": "How many students are enrolled in each year of EEE?",
+      "expected_record_ids": [
+        "eee_board_2026_student_strength"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_faculty_strength",
+      "category": "eee_department",
+      "history": [],
+      "question": "How many professors and assistant professors are in EEE?",
+      "retrieval_query": "How many professors and assistant professors are in EEE?",
+      "expected_record_ids": [
+        "eee_board_2026_faculty_strength"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_faculty_veeresha",
+      "category": "eee_department",
+      "history": [],
+      "question": "Who is Dr. K.B. Veeresha in the EEE department?",
+      "retrieval_query": "Who is Dr. K.B. Veeresha in the EEE department?",
+      "expected_record_ids": [
+        "eee_board_2026_faculty_07_veeresha"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_faculty_soumya",
+      "category": "eee_department",
+      "history": [],
+      "question": "Tell me about Ms. K.T. Soumya, EEE faculty.",
+      "retrieval_query": "Tell me about Ms. K.T. Soumya, EEE faculty.",
+      "expected_record_ids": [
+        "eee_board_2026_faculty_05_soumya"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_staff_strength",
+      "category": "eee_department",
+      "history": [],
+      "question": "How many technical and supporting staff work in EEE?",
+      "retrieval_query": "How many technical and supporting staff work in EEE?",
+      "expected_record_ids": [
+        "eee_board_2026_technical_staff_strength"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_facilities",
+      "category": "eee_department",
+      "history": [],
+      "question": "What computer equipment and e-facilities are available in EEE?",
+      "retrieval_query": "What computer equipment and e-facilities are available in EEE?",
+      "expected_record_ids": [
+        "eee_board_2026_e_facilities"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_labs",
+      "category": "eee_department",
+      "history": [],
+      "question": "List the laboratories in the EEE department.",
+      "retrieval_query": "List the laboratories in the EEE department.",
+      "expected_record_ids": [
+        "eee_board_2026_laboratories"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_research",
+      "category": "eee_department",
+      "history": [],
+      "question": "What are the EEE department research centre achievements?",
+      "retrieval_query": "What are the EEE department research centre achievements?",
+      "expected_record_ids": [
+        "eee_board_2026_research_centre"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_workshops",
+      "category": "eee_department",
+      "history": [],
+      "question": "How many faculty development workshops were conducted by EEE?",
+      "retrieval_query": "How many faculty development workshops were conducted by EEE?",
+      "expected_record_ids": [
+        "eee_board_2026_workshops"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_forums",
+      "category": "eee_department",
+      "history": [],
+      "question": "Which student forums or associations are available in EEE?",
+      "retrieval_query": "Which student forums or associations are available in EEE?",
+      "expected_record_ids": [
+        "eee_board_2026_student_forums"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_placements",
+      "category": "eee_department",
+      "history": [],
+      "question": "How many EEE students were placed in recent academic years?",
+      "retrieval_query": "How many EEE students were placed in recent academic years?",
+      "expected_record_ids": [
+        "eee_board_2026_placements"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_software",
+      "category": "eee_department",
+      "history": [],
+      "question": "Which software tools are used in the EEE department?",
+      "retrieval_query": "Which software tools are used in the EEE department?",
+      "expected_record_ids": [
+        "eee_board_2026_software"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_mou",
+      "category": "eee_department",
+      "history": [],
+      "question": "How many MoUs does the EEE department have?",
+      "retrieval_query": "How many MoUs does the EEE department have?",
+      "expected_record_ids": [
+        "eee_board_2026_mou"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_books",
+      "category": "eee_department",
+      "history": [],
+      "question": "How many books has the EEE department published?",
+      "retrieval_query": "How many books has the EEE department published?",
+      "expected_record_ids": [
+        "eee_board_2026_books"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_journals",
+      "category": "eee_department",
+      "history": [],
+      "question": "How many national and international journal papers has EEE published?",
+      "retrieval_query": "How many national and international journal papers has EEE published?",
+      "expected_record_ids": [
+        "eee_board_2026_journal_papers"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_grants",
+      "category": "eee_department",
+      "history": [],
+      "question": "What research grants has EEE received?",
+      "retrieval_query": "What research grants has EEE received?",
+      "expected_record_ids": [
+        "eee_board_2026_grants"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "eee_services",
+      "category": "eee_department",
+      "history": [],
+      "question": "What consultancy or campus services does the EEE department provide?",
+      "retrieval_query": "What consultancy or campus services does the EEE department provide?",
+      "expected_record_ids": [
+        "eee_board_2026_services"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_creator_guide",
+      "category": "project_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "Who created NeoByte?"
+        },
+        {
+          "role": "assistant",
+          "content": "Four students created NeoByte."
+        }
+      ],
+      "question": "Who guided them?",
+      "retrieval_query": "Who guided the NeoByte project creators?",
+      "expected_record_ids": [
+        "neobyte_project_about"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_creator_batch",
+      "category": "project_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "Who are the NeoByte creators?"
+        },
+        {
+          "role": "assistant",
+          "content": "M Mohammed Safwan, Mohammed Suhail, Syed Aftab, and Syed Sahil N."
+        }
+      ],
+      "question": "What batch were they?",
+      "retrieval_query": "What batch are the NeoByte creators from?",
+      "expected_record_ids": [
+        "neobyte_project_about"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_creator_department",
+      "category": "project_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "Tell me about the project team."
+        },
+        {
+          "role": "assistant",
+          "content": "The NeoByte project was created by four JNNCE students."
+        }
+      ],
+      "question": "And their department?",
+      "retrieval_query": "Which department are the NeoByte creators from?",
+      "expected_record_ids": [
+        "neobyte_project_about"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_hod_qualification",
+      "category": "faculty_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "Who is the current head of EEE?"
+        },
+        {
+          "role": "assistant",
+          "content": "Dr. H.B. Suresh is Professor & Head."
+        }
+      ],
+      "question": "What qualifications does he have?",
+      "retrieval_query": "What are Dr. H.B. Suresh qualifications?",
+      "expected_record_ids": [
+        "eee_board_2026_hod"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_hostel_facilities",
+      "category": "student_support_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "What accommodation is available at JNNCE?"
+        },
+        {
+          "role": "assistant",
+          "content": "The college has hostel facilities."
+        }
+      ],
+      "question": "What about the girls hostel?",
+      "retrieval_query": "What hostel accommodation is available for girls at JNNCE?",
+      "expected_record_ids": [
+        "student_parent_hostel"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_admission_fees",
+      "category": "admission_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "Which BE programmes does JNNCE offer?"
+        },
+        {
+          "role": "assistant",
+          "content": "JNNCE publishes programme and fee information."
+        }
+      ],
+      "question": "How much is the management fee?",
+      "retrieval_query": "How much is the BE management quota tuition fee at JNNCE?",
+      "expected_record_ids": [
+        "student_parent_2026_ug_fees"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_admission_documents",
+      "category": "admission_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "What are the BE admission requirements?"
+        },
+        {
+          "role": "assistant",
+          "content": "The college publishes eligibility and document requirements."
+        }
+      ],
+      "question": "Which originals should I bring?",
+      "retrieval_query": "Which original documents should I bring for BE admission at JNNCE?",
+      "expected_record_ids": [
+        "student_parent_2026_ug_documents"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_ragging_help",
+      "category": "student_support_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "How can students get help with campus safety?"
+        },
+        {
+          "role": "assistant",
+          "content": "JNNCE has a process for reporting ragging."
+        }
+      ],
+      "question": "How can I report it?",
+      "retrieval_query": "How can a student report ragging or get help at JNNCE?",
+      "expected_record_ids": [
+        "student_parent_anti_ragging"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_eee_established",
+      "category": "department_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "Tell me about the EEE department."
+        },
+        {
+          "role": "assistant",
+          "content": "EEE is one of JNNCE departments."
+        }
+      ],
+      "question": "When was it established?",
+      "retrieval_query": "When was the JNNCE EEE department established?",
+      "expected_record_ids": [
+        "eee_board_2026_established"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_eee_intake",
+      "category": "department_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "How many students are in EEE?"
+        },
+        {
+          "role": "assistant",
+          "content": "EEE has a sanctioned intake and enrolled students."
+        }
+      ],
+      "question": "What is the annual intake?",
+      "retrieval_query": "How many students can EEE admit each year?",
+      "expected_record_ids": [
+        "eee_board_2026_intake"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_eee_strength",
+      "category": "department_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "What is the EEE annual intake?"
+        },
+        {
+          "role": "assistant",
+          "content": "The department also records enrolled strength by year."
+        }
+      ],
+      "question": "How many are enrolled?",
+      "retrieval_query": "How many students are enrolled in each year of EEE?",
+      "expected_record_ids": [
+        "eee_board_2026_student_strength"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_faculty_strength",
+      "category": "department_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "Who teaches in EEE?"
+        },
+        {
+          "role": "assistant",
+          "content": "EEE has faculty across professor and assistant professor ranks."
+        }
+      ],
+      "question": "How many are there?",
+      "retrieval_query": "How many professors and assistant professors are in EEE?",
+      "expected_record_ids": [
+        "eee_board_2026_faculty_strength"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_eee_labs",
+      "category": "department_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "What facilities does EEE have?"
+        },
+        {
+          "role": "assistant",
+          "content": "The department maintains laboratories and equipment."
+        }
+      ],
+      "question": "Which labs?",
+      "retrieval_query": "List the laboratories in the EEE department.",
+      "expected_record_ids": [
+        "eee_board_2026_laboratories"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_eee_placements",
+      "category": "department_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "Tell me about the EEE department."
+        },
+        {
+          "role": "assistant",
+          "content": "The department publishes placement figures."
+        }
+      ],
+      "question": "And placements?",
+      "retrieval_query": "How many EEE students were placed in recent academic years?",
+      "expected_record_ids": [
+        "eee_board_2026_placements"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_eee_software",
+      "category": "department_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "What tools are available in EEE labs?"
+        },
+        {
+          "role": "assistant",
+          "content": "EEE records software used in the department."
+        }
+      ],
+      "question": "Which software do they use?",
+      "retrieval_query": "Which software tools are used in the EEE department?",
+      "expected_record_ids": [
+        "eee_board_2026_software"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_sahil_placement",
+      "category": "placement_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "Tell me about Syed Sahil N."
+        },
+        {
+          "role": "assistant",
+          "content": "He is a NeoByte creator selected at Texas Instruments."
+        }
+      ],
+      "question": "What was his role there?",
+      "retrieval_query": "What role was Syed Sahil N selected for at Texas Instruments?",
+      "expected_record_ids": [
+        "neobyte_eee_ti_placement_syed_sahil_n",
+        "neobyte_creator_syed_sahil_n"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_sahil_stipend",
+      "category": "placement_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "Where was Syed Sahil N selected?"
+        },
+        {
+          "role": "assistant",
+          "content": "He was selected at Texas Instruments as a Layout Intern."
+        }
+      ],
+      "question": "What is the stipend?",
+      "retrieval_query": "What monthly stipend is shown for Syed Sahil N at Texas Instruments?",
+      "expected_record_ids": [
+        "neobyte_eee_ti_placement_syed_sahil_n"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_sahil_ppo",
+      "category": "placement_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "What does the Texas Instruments poster say about Syed Sahil N?"
+        },
+        {
+          "role": "assistant",
+          "content": "It states his Layout Intern selection."
+        }
+      ],
+      "question": "And the PPO?",
+      "retrieval_query": "Does the poster state a PPO offer for Syed Sahil N at Texas Instruments?",
+      "expected_record_ids": [
+        "neobyte_eee_ti_placement_syed_sahil_n"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_admission_contact",
+      "category": "admission_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "How do I apply to JNNCE?"
+        },
+        {
+          "role": "assistant",
+          "content": "JNNCE provides admission help-desk contacts."
+        }
+      ],
+      "question": "How can I contact them?",
+      "retrieval_query": "How do I contact the JNNCE admission help desk?",
+      "expected_record_ids": [
+        "student_parent_2026_admissions_contacts"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "follow_scholarship",
+      "category": "student_support_follow_up",
+      "history": [
+        {
+          "role": "user",
+          "content": "What financial support can students get?"
+        },
+        {
+          "role": "assistant",
+          "content": "JNNCE publishes scholarship eligibility and notices."
+        }
+      ],
+      "question": "Where can I check?",
+      "retrieval_query": "Where can I find current JNNCE scholarship eligibility and notices?",
+      "expected_record_ids": [
+        "student_parent_scholarships_status"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "project_creator_roster",
+      "category": "project_direct",
+      "history": [],
+      "question": "Who created NeoByte?",
+      "retrieval_query": "Who are the creators of the NeoByte project?",
+      "expected_record_ids": [
+        "neobyte_project_about"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "project_guide_direct",
+      "category": "project_direct",
+      "history": [],
+      "question": "Who guided the NeoByte project?",
+      "retrieval_query": "Who is the project guide for NeoByte?",
+      "expected_record_ids": [
+        "neobyte_project_about"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "project_creator_safwan",
+      "category": "project_direct",
+      "history": [],
+      "question": "Who is M Mohammed Safwan?",
+      "retrieval_query": "What is M Mohammed Safwan role in NeoByte?",
+      "expected_record_ids": [
+        "neobyte_creator_m_mohammed_safwan"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "project_creator_suhail",
+      "category": "project_direct",
+      "history": [],
+      "question": "Who is Mohammed Suhail?",
+      "retrieval_query": "What is Mohammed Suhail role in NeoByte?",
+      "expected_record_ids": [
+        "neobyte_creator_mohammed_suhail"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "project_creator_aftab",
+      "category": "project_direct",
+      "history": [],
+      "question": "Is Syed Aftab a NeoByte creator?",
+      "retrieval_query": "Is Syed Aftab one of the NeoByte project creators?",
+      "expected_record_ids": [
+        "neobyte_creator_syed_aftab"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "project_creator_sahil",
+      "category": "project_direct",
+      "history": [],
+      "question": "Who is Syed Sahil N?",
+      "retrieval_query": "What is Syed Sahil N role in NeoByte?",
+      "expected_record_ids": [
+        "neobyte_creator_syed_sahil_n"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "project_placement_direct",
+      "category": "placement",
+      "history": [],
+      "question": "Who got selected at Texas Instruments?",
+      "retrieval_query": "Who was selected at Texas Instruments as a Layout Intern?",
+      "expected_record_ids": [
+        "neobyte_eee_ti_placement_syed_sahil_n",
+        "neobyte_creator_syed_sahil_n"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "project_overview_direct",
+      "category": "project_direct",
+      "history": [],
+      "question": "What is NeoByte?",
+      "retrieval_query": "What is the NeoByte JNNCE campus assistant project?",
+      "expected_record_ids": [
+        "neobyte_project_about"
+      ],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "clarify_missing_person",
+      "category": "clarification",
+      "history": [],
+      "question": "What did he do?",
+      "retrieval_query": null,
+      "expected_record_ids": [],
+      "expected_behavior": "clarify"
+    },
+    {
+      "id": "clarify_multiple_people",
+      "category": "clarification",
+      "history": [
+        {
+          "role": "user",
+          "content": "Tell me about two EEE faculty members."
+        },
+        {
+          "role": "assistant",
+          "content": "Here are details about two faculty members."
+        }
+      ],
+      "question": "What did he publish?",
+      "retrieval_query": null,
+      "expected_record_ids": [],
+      "expected_behavior": "clarify"
+    },
+    {
+      "id": "clarify_empty_topic",
+      "category": "clarification",
+      "history": [],
+      "question": "What about that?",
+      "retrieval_query": null,
+      "expected_record_ids": [],
+      "expected_behavior": "clarify"
+    },
+    {
+      "id": "clarify_aftab_identity",
+      "category": "clarification",
+      "history": [],
+      "question": "Tell me about Aftab.",
+      "retrieval_query": null,
+      "expected_record_ids": [],
+      "expected_behavior": "clarify"
+    },
+    {
+      "id": "abstain_future_cutoff",
+      "category": "unsupported",
+      "history": [],
+      "question": "What is the official EEE cutoff for 2027?",
+      "retrieval_query": null,
+      "expected_record_ids": [],
+      "expected_behavior": "abstain"
+    },
+    {
+      "id": "general_photosynthesis",
+      "category": "general_topic_switch",
+      "history": [
+        {
+          "role": "user",
+          "content": "What are EEE placements?"
+        },
+        {
+          "role": "assistant",
+          "content": "The college has placement records."
+        }
+      ],
+      "question": "What is photosynthesis?",
+      "retrieval_query": null,
+      "expected_record_ids": [],
+      "expected_behavior": "general"
+    },
+    {
+      "id": "general_resume_topic_switch",
+      "category": "general_topic_switch",
+      "history": [
+        {
+          "role": "user",
+          "content": "Who is the project guide?"
+        },
+        {
+          "role": "assistant",
+          "content": "The project record lists a guide."
+        }
+      ],
+      "question": "How do I write a resume?",
+      "retrieval_query": null,
+      "expected_record_ids": [],
+      "expected_behavior": "general"
+    }
+  ]
+}

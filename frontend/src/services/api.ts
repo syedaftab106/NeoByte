@@ -2,7 +2,7 @@ import type { CampusJourneyData, ChatReply, HistoryMessage, VoiceChatReply } fro
 import { isValidWav } from "./audio";
 
 const API_ROOT = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
-const HISTORY_LIMIT = 10;
+const HISTORY_LIMIT = 20;
 
 export class ApiError extends Error {
   constructor(message: string, readonly status?: number) {
