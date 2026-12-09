@@ -1,7 +1,7 @@
 import type { Conversation, Preferences } from "./types";
 
 export const STORAGE_KEY = "jnnce-assistant-v1";
-export const STORAGE_VERSION = 2;
+export const STORAGE_VERSION = 3;
 
 export interface ConversationStorage {
   getItem(key: string): string | null;
@@ -28,9 +28,11 @@ export function readSavedState(
     const preferences = { ...defaultPreferences, ...(parsed.preferences ?? {}) };
     // Browser fallback was disabled by default in v1. Enable it once for
     // existing users so speech remains available while server TTS is offline.
-    if ((parsed.version ?? 1) < STORAGE_VERSION) preferences.browserFallback = true;
+    if ((parsed.version ?? 1) < 2) preferences.browserFallback = true;
     return {
-      conversations: Array.isArray(parsed.conversations) ? parsed.conversations.slice(0, 30) : [],
+      conversations: Array.isArray(parsed.conversations)
+        ? parsed.conversations.slice(0, 30).map((conversation) => ({ ...conversation, pinned: conversation.pinned === true }))
+        : [],
       preferences,
     };
   } catch {
@@ -47,6 +49,7 @@ export function saveState(
     version: STORAGE_VERSION,
     conversations: conversations.slice(0, 30).map((conversation) => ({
       ...conversation,
+      pinned: conversation.pinned === true,
       messages: conversation.messages.slice(-60),
     })),
     preferences,

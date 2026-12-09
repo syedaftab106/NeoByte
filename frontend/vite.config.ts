@@ -13,6 +13,9 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       proxy: { "/api": backendTarget, "/health": backendTarget },
     },
-    test: { environment: "node" },
+    test: {
+      environment: "node",
+      include: ["src/**/*.test.{ts,tsx}"],
+    },
   };
 });

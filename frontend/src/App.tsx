@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { domAnimation, LazyMotion, MotionConfig } from "motion/react";
 import { ApiError, boundHistory, chat, friendlySourceLabel, getCampusJourneys, prepareVoiceText, synthesize, transcribe } from "./services/api";
 import {
   browserLanguageForText,
@@ -11,6 +12,8 @@ import {
   type RecorderSession,
 } from "./services/audio";
 import { AdmissionsGuide, CampusLaunchpad, DepartmentExplorer, EMPTY_KIOSK_ADMISSIONS_PLAN, KioskLaunchpad } from "./CampusJourneys";
+import { AboutNeoByte } from "./AboutNeoByte";
+import { SidebarUtilities } from "./SidebarUtilities";
 import type { KioskAdmissionsPlan } from "./CampusJourneys";
 import MessageContent from "./MessageContent";
 import type { AudienceRole, CampusJourneyData, Conversation, HistoryMessage, Message, Preferences, SourceReference } from "./types";
@@ -33,7 +36,7 @@ interface SpeechFeedback {
   error?: string;
   note?: string;
 }
-type AppView = "start" | "chat" | "admissions" | "department";
+type AppView = "start" | "chat" | "admissions" | "department" | "about";
 type KioskWakeLockSentinel = {
   release: () => Promise<void>;
   addEventListener: (type: "release", listener: () => void) => void;
@@ -48,7 +51,7 @@ function id(): string {
   return crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-function Icon({ name }: { name: "new" | "settings" | "send" | "mic" | "stop" | "copy" | "sound" | "menu" | "close" | "spark" | "retry" | "trash" }) {
+function Icon({ name }: { name: "new" | "settings" | "send" | "mic" | "stop" | "copy" | "sound" | "menu" | "close" | "spark" | "retry" | "trash" | "sidebar" | "search" | "more" }) {
   const paths: Record<typeof name, string> = {
     new: "M12 5v14M5 12h14",
     settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0-5v2m0 14v2m9-9h-2M5 12H3m15.36-6.36-1.42 1.42M7.05 16.95l-1.42 1.42m12.73 0-1.42-1.42M7.05 7.05 5.63 5.63",
@@ -62,6 +65,9 @@ function Icon({ name }: { name: "new" | "settings" | "send" | "mic" | "stop" | "
     spark: "m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Zm7 12 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z",
     retry: "M20 7v5h-5M4 17v-5h5M5.6 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.4-3",
     trash: "M3 6h18m-2 0-.9 14H5.9L5 6m4 0V4h6v2m-5 4v6m4-6v6",
+    sidebar: "M4 5h16v14H4zM9 5v14m4-10 3 3-3 3",
+    search: "m20 20-4.5-4.5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z",
+    more: "M5 12h.01M12 12h.01M19 12h.01",
   };
   return <svg aria-hidden="true" viewBox="0 0 24 24" className="icon" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
@@ -85,16 +91,17 @@ function sourceNeedsRecheck(value: string | null | undefined): boolean {
 }
 
 type EvidenceNextStep =
-  | { title: string; description: string; label: string; view: "admissions" | "department" }
-  | { title: string; description: string; label: string; question: string };
+  { title: string; description: string; label: string; view: "admissions" | "department" };
 
-function nextStepForEvidence(sources: SourceReference[]): EvidenceNextStep | null {
-  if (!sources.length) return null;
+function nextStepForEvidence(sources: SourceReference[], question: string, answer: string): EvidenceNextStep | null {
+  const unresolvedAnswer = /(?:i (?:do not|don't|don’t) have (?:any )?(?:reliable )?(?:information|answer)|available jnnce (?:website )?information does not provide a clear answer|(?:could not|couldn't|couldn’t) find a reliable answer|no matching (?:information|record))/i.test(answer);
+  if (!sources.length || !question.trim() || unresolvedAnswer) return null;
+  const admissionsIntent = /\b(admission|apply|application|eligibility|fees?|cet|comedk|entry route|program(?:me)?s?|courses?)\b/i.test(question);
   const admissionsEvidence = sources.some((source) => {
     const description = `${source.category ?? ""} ${source.title}`.toLowerCase();
     return description.includes("admission") || description.includes("eligibility") || description.includes("undergraduate programme") || description.includes("fee guidance");
   });
-  if (admissionsEvidence) {
+  if (admissionsIntent && admissionsEvidence) {
     return {
       title: "Continue with your application plan",
       description: "Choose a programme and entry route, then keep a source-linked checklist.",
@@ -102,10 +109,11 @@ function nextStepForEvidence(sources: SourceReference[]): EvidenceNextStep | nul
       view: "admissions" as const,
     };
   }
+  const departmentIntent = /\b(eee|electrical|electronics|department|labs?|laboratories|faculty|placements?|research|student strength|facilities)\b/i.test(question);
   const departmentEvidence = sources.some((source) =>
     (source.category ?? "").toLowerCase().startsWith("eee_") || /\bEEE\b/i.test(source.title),
   );
-  if (departmentEvidence) {
+  if (departmentIntent && departmentEvidence) {
     return {
       title: "Explore the EEE department",
       description: "Browse the department’s people, labs, research and student life.",
@@ -113,12 +121,7 @@ function nextStepForEvidence(sources: SourceReference[]): EvidenceNextStep | nul
       view: "department" as const,
     };
   }
-  return {
-    title: "Continue this topic",
-    description: `Ask a follow-up about ${sources[0].title}.`,
-    label: "Ask a follow-up",
-    question: `Can you tell me more about ${sources[0].title}?`,
-  };
+  return null;
 }
 
 export default function App() {
@@ -133,7 +136,15 @@ export default function App() {
   const [recordError, setRecordError] = useState("");
   const [showSettings, setShowSettings] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
-  const [activeView, setActiveView] = useState<"start" | "chat" | "admissions" | "department">(initial.conversations[0]?.messages.length ? "chat" : "start");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem("neobyte.sidebar-collapsed") === "true"; }
+    catch { return false; }
+  });
+  const [conversationSearch, setConversationSearch] = useState("");
+  const [openConversationMenuId, setOpenConversationMenuId] = useState("");
+  const [renamingConversationId, setRenamingConversationId] = useState("");
+  const [conversationTitleDraft, setConversationTitleDraft] = useState("");
+  const [activeView, setActiveView] = useState<AppView>(initial.conversations[0]?.messages.length ? "chat" : "start");
   const [journeyData, setJourneyData] = useState<CampusJourneyData | null>(null);
   const [journeyError, setJourneyError] = useState("");
   const [journeyLoading, setJourneyLoading] = useState(false);
@@ -175,6 +186,11 @@ export default function App() {
   const settingsReturnFocusRef = useRef<HTMLElement | null>(null);
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
   const mobileCloseButtonRef = useRef<HTMLButtonElement>(null);
+  const newConversationButtonRef = useRef<HTMLButtonElement>(null);
+  const conversationActionToggleRefs = useRef(new Map<string, HTMLButtonElement>());
+  const conversationOpenButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+  const conversationRenameInputRefs = useRef(new Map<string, HTMLInputElement>());
+  const conversationSearchInputRef = useRef<HTMLInputElement>(null);
 
   const current = conversations.find((conversation) => conversation.id === currentId);
   const messages = current?.messages ?? [];
@@ -185,7 +201,7 @@ export default function App() {
   const playbackPaused = speechFeedback?.status === "paused";
 
   useEffect(() => {
-    if ((activeView !== "admissions" && activeView !== "department") || journeyData) return;
+    if (!(["admissions", "department", "about"] as AppView[]).includes(activeView) || journeyData) return;
     const controller = new AbortController();
     setJourneyLoading(true);
     setJourneyError("");
@@ -203,6 +219,35 @@ export default function App() {
   }, [conversations, preferences, kioskMode]);
 
   useEffect(() => {
+    try { localStorage.setItem("neobyte.sidebar-collapsed", String(sidebarCollapsed)); }
+    catch { /* Keep the current session usable when browser storage is unavailable. */ }
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    if (!openConversationMenuId) return;
+    function handleConversationMenuKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpenConversationMenuId("");
+        window.requestAnimationFrame(() => conversationActionToggleRefs.current.get(openConversationMenuId)?.focus());
+      }
+    }
+    function handleConversationMenuPointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      const row = [...document.querySelectorAll<HTMLElement>("[data-conversation-id]")]
+        .find((element) => element.dataset.conversationId === openConversationMenuId);
+      if (row && !row.contains(target)) setOpenConversationMenuId("");
+    }
+    window.addEventListener("keydown", handleConversationMenuKeyDown);
+    window.addEventListener("pointerdown", handleConversationMenuPointerDown);
+    return () => {
+      window.removeEventListener("keydown", handleConversationMenuKeyDown);
+      window.removeEventListener("pointerdown", handleConversationMenuPointerDown);
+    };
+  }, [openConversationMenuId]);
+
+  useEffect(() => {
     if (!kioskMode) return;
     const handleFullscreenChange = () => setKioskFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener("fullscreenchange", handleFullscreenChange);
@@ -214,7 +259,7 @@ export default function App() {
     if (!kioskMode) return;
     const frame = window.requestAnimationFrame(() => {
       if (activeView === "start") kioskHeadingRef.current?.focus();
-      else if (activeView === "admissions" || activeView === "department") {
+      else if (activeView === "admissions" || activeView === "department" || activeView === "about") {
         document.querySelector<HTMLElement>(".journey-page-heading h1, .journey-load-error h1")?.focus();
       } else if (activeView === "chat") textAreaRef.current?.focus({ preventScroll: true });
     });
@@ -310,7 +355,7 @@ export default function App() {
 
   useEffect(() => {
     const element = chatAreaRef.current;
-    if (!element) return;
+    if (!element || activeView !== "chat") return;
     const area: HTMLElement = element;
     const frame = window.requestAnimationFrame(() => {
       if (!shouldAutoScrollRef.current) return;
@@ -319,7 +364,7 @@ export default function App() {
       area.scrollTo({ top: area.scrollHeight, behavior: reducedMotion ? "auto" : "smooth" });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [messages.length, busy, stage]);
+  }, [messages.length, busy, stage, activeView]);
 
   useEffect(() => {
     const element = chatAreaRef.current;
@@ -363,9 +408,13 @@ export default function App() {
     setShowLatestButton(false);
     const area = chatAreaRef.current;
     if (!area) return;
+    if (activeView !== "chat") {
+      area.scrollTop = 0;
+      return;
+    }
     const frame = window.requestAnimationFrame(() => { area.scrollTop = area.scrollHeight; });
     return () => window.cancelAnimationFrame(frame);
-  }, [currentId]);
+  }, [currentId, activeView]);
 
   useEffect(() => {
     const textarea = textAreaRef.current;
@@ -809,21 +858,16 @@ export default function App() {
     setMobileNav(false);
   }
 
-  function navigateToView(view: "start" | "chat" | "admissions" | "department") {
+  function navigateToView(view: AppView) {
     stopPlayback();
     setActiveView(view);
     setMobileNav(false);
+    if (chatAreaRef.current) chatAreaRef.current.scrollTop = 0;
   }
 
   function askFromJourney(question: string) {
     setActiveView("chat");
     void sendQuestion(question);
-  }
-
-  function draftEvidenceFollowUp(question: string) {
-    setActiveView("chat");
-    setInput(question);
-    window.requestAnimationFrame(() => textAreaRef.current?.focus({ preventScroll: true }));
   }
 
   function setAudience(audience: AudienceRole) {
@@ -948,11 +992,11 @@ export default function App() {
     });
   }
 
-  function deleteConversation(conversationId: string) {
+  function deleteConversation(conversationId: string): boolean {
     const target = conversations.find((conversation) => conversation.id === conversationId);
-    if (!target) return;
+    if (!target) return false;
     const title = target.title || "this conversation";
-    if (!window.confirm(`Delete “${title}” and all of its messages from this browser? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete “${title}” and all of its messages from this browser? This cannot be undone.`)) return false;
 
     const remaining = deleteConversationFromHistory(conversations, conversationId);
     const selection = conversationAfterDeletion(currentId, conversationId, remaining);
@@ -970,6 +1014,69 @@ export default function App() {
     }
     setConversations(remaining);
     setShowSettings(false);
+    return true;
+  }
+
+  function toggleConversationMenu(conversationId: string) {
+    setOpenConversationMenuId((openId) => openId === conversationId ? "" : conversationId);
+  }
+
+  function toggleConversationPinned(conversationId: string) {
+    setConversations((previous) => previous.map((conversation) => conversation.id === conversationId
+      ? { ...conversation, pinned: conversation.pinned !== true }
+      : conversation));
+    setOpenConversationMenuId("");
+    window.requestAnimationFrame(() => conversationActionToggleRefs.current.get(conversationId)?.focus());
+  }
+
+  function startConversationRename(conversation: Conversation) {
+    setOpenConversationMenuId("");
+    setConversationTitleDraft(conversation.title || "New conversation");
+    setRenamingConversationId(conversation.id);
+    window.requestAnimationFrame(() => {
+      const field = conversationRenameInputRefs.current.get(conversation.id);
+      field?.focus();
+      field?.select();
+    });
+  }
+
+  function cancelConversationRename(conversationId: string) {
+    setRenamingConversationId("");
+    setConversationTitleDraft("");
+    window.requestAnimationFrame(() => conversationActionToggleRefs.current.get(conversationId)?.focus());
+  }
+
+  function saveConversationRename(event: FormEvent, conversationId: string) {
+    event.preventDefault();
+    const title = conversationTitleDraft.trim().slice(0, 100);
+    if (!title) {
+      conversationRenameInputRefs.current.get(conversationId)?.focus();
+      return;
+    }
+    setConversations((previous) => previous.map((conversation) => conversation.id === conversationId ? { ...conversation, title } : conversation));
+    setRenamingConversationId("");
+    setConversationTitleDraft("");
+    window.requestAnimationFrame(() => {
+      const actionToggle = conversationActionToggleRefs.current.get(conversationId);
+      if (actionToggle?.isConnected) actionToggle.focus();
+      else conversationSearchInputRef.current?.focus();
+    });
+  }
+
+  function deleteConversationFromMenu(conversationId: string) {
+    setOpenConversationMenuId("");
+    const deleted = deleteConversation(conversationId);
+    if (!deleted) {
+      window.requestAnimationFrame(() => conversationActionToggleRefs.current.get(conversationId)?.focus());
+      return;
+    }
+    const nextCurrent = currentId === conversationId
+      ? conversations.find((conversation) => conversation.id !== conversationId && conversation.messages.length > 0)?.id ?? ""
+      : currentId;
+    window.requestAnimationFrame(() => {
+      const target = nextCurrent ? conversationOpenButtonRefs.current.get(nextCurrent) : null;
+      (target ?? newConversationButtonRef.current)?.focus();
+    });
   }
 
   function clearCurrent() {
@@ -996,41 +1103,108 @@ export default function App() {
   }
 
   const sortedConversations = [...conversations].filter((conversation) => conversation.messages.length > 0).sort((a, b) => b.updatedAt - a.updatedAt);
+  const normalizedConversationSearch = conversationSearch.trim().toLowerCase();
+  const matchingConversations = sortedConversations.filter((conversation) => {
+    if (!normalizedConversationSearch) return true;
+    const searchableText = `${conversation.title} ${conversation.messages.map((message) => message.content).join(" ")}`.toLowerCase();
+    return searchableText.includes(normalizedConversationSearch);
+  });
+  const pinnedConversations = matchingConversations.filter((conversation) => conversation.pinned === true);
+  const recentConversations = matchingConversations.filter((conversation) => conversation.pinned !== true);
+
+  function renderConversation(conversation: Conversation) {
+    const conversationTitle = conversation.title || "New conversation";
+    const menuIsOpen = openConversationMenuId === conversation.id;
+    const isRenaming = renamingConversationId === conversation.id;
+    return <div key={conversation.id} data-conversation-id={conversation.id} className={`conversation-row ${conversation.id === currentId && activeView === "chat" ? "active" : ""}`}>
+      <div className="conversation-row-main">
+        {isRenaming
+          ? <form className="conversation-rename-form" onSubmit={(event) => saveConversationRename(event, conversation.id)}>
+            <input
+              ref={(element) => { if (element) conversationRenameInputRefs.current.set(conversation.id, element); else conversationRenameInputRefs.current.delete(conversation.id); }}
+              aria-label={`Rename “${conversationTitle}” conversation`}
+              maxLength={100}
+              value={conversationTitleDraft}
+              onChange={(event) => setConversationTitleDraft(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); cancelConversationRename(conversation.id); } }}
+            />
+            <button type="submit" className="conversation-rename-save" disabled={!conversationTitleDraft.trim()}>Save</button>
+            <button type="button" className="conversation-rename-cancel" onClick={() => cancelConversationRename(conversation.id)}>Cancel</button>
+          </form>
+          : <>
+            <button
+              ref={(element) => { if (element) conversationOpenButtonRefs.current.set(conversation.id, element); else conversationOpenButtonRefs.current.delete(conversation.id); }}
+              type="button"
+              aria-current={conversation.id === currentId && activeView === "chat" ? "page" : undefined}
+              className="conversation-item"
+              title={conversationTitle}
+              onClick={() => { stopPlayback(); setOpenConversationMenuId(""); setCurrentId(conversation.id); setActiveView("chat"); setMobileNav(false); }}
+            >
+              <span className="conversation-dot" />
+              <span className="conversation-title">{conversationTitle}</span>
+            </button>
+            <button
+              ref={(element) => { if (element) conversationActionToggleRefs.current.set(conversation.id, element); else conversationActionToggleRefs.current.delete(conversation.id); }}
+              type="button"
+              className="conversation-actions-toggle"
+              aria-label={`Actions for “${conversationTitle}”`}
+              aria-expanded={menuIsOpen}
+              aria-controls={menuIsOpen ? `conversation-actions-${conversation.id}` : undefined}
+              title={`Actions for “${conversationTitle}”`}
+              onClick={() => toggleConversationMenu(conversation.id)}
+            ><Icon name="more" /></button>
+          </>}
+      </div>
+      {menuIsOpen && !isRenaming && <div id={`conversation-actions-${conversation.id}`} className="conversation-actions-panel" role="group" aria-label={`Actions for “${conversationTitle}”`}>
+        <button type="button" onClick={() => startConversationRename(conversation)}>Rename</button>
+        <button type="button" onClick={() => toggleConversationPinned(conversation.id)}>{conversation.pinned === true ? "Unpin conversation" : "Pin conversation"}</button>
+        <button type="button" className="conversation-delete-action" onClick={() => deleteConversationFromMenu(conversation.id)}>Delete conversation</button>
+      </div>}
+    </div>;
+  }
 
   return (
-    <div className={`app-shell ${kioskMode ? "kiosk-mode" : ""}`}>
+    <MotionConfig reducedMotion="user" transition={{ duration: 0.24, ease: "easeOut" }}>
+    <LazyMotion features={domAnimation} strict>
+    <div className={`app-shell ${kioskMode ? "kiosk-mode" : ""} ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
       {!kioskMode && mobileNav && <button type="button" aria-label="Close navigation" className="mobile-scrim" onClick={() => setMobileNav(false)} />}
-      {!kioskMode && <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`} aria-label="Conversation navigation">
+      {!kioskMode && <aside id="conversation-sidebar" className={`sidebar ${mobileNav ? "sidebar-open" : ""}`} aria-label="Conversation navigation">
         <div className="sidebar-header">
           <span className="sidebar-heading">Navigation</span>
           <button ref={mobileCloseButtonRef} className="icon-button close-mobile" aria-label="Close navigation" onClick={() => setMobileNav(false)}><Icon name="close" /></button>
         </div>
-        <button className="new-chat-button" onClick={newConversation}><Icon name="new" /><span>New conversation</span></button>
+        <button ref={newConversationButtonRef} className="new-chat-button" onClick={newConversation}><Icon name="new" /><span>New conversation</span></button>
         <div className="sidebar-label">CAMPUS JOURNEYS</div>
         <nav className="campus-sidebar-nav" aria-label="Campus journeys">
           <button type="button" aria-current={activeView === "start" ? "page" : undefined} className={activeView === "start" ? "active" : ""} onClick={() => navigateToView("start")}><span className="campus-nav-index">N</span><span>Campus start</span></button>
           <button type="button" aria-current={activeView === "admissions" ? "page" : undefined} className={activeView === "admissions" ? "active" : ""} onClick={() => navigateToView("admissions")}><span className="campus-nav-index">01</span><span>Plan with Neo</span></button>
           <button type="button" aria-current={activeView === "department" ? "page" : undefined} className={activeView === "department" ? "active" : ""} onClick={() => navigateToView("department")}><span className="campus-nav-index">02</span><span>Explore EEE</span></button>
         </nav>
-        <div className="sidebar-label">RECENT</div>
+        <div className="conversation-search" role="search" aria-label="Search conversation history">
+          <Icon name="search" />
+          <input ref={conversationSearchInputRef} type="text" inputMode="search" aria-label="Search conversations" placeholder="Search chats" value={conversationSearch} onChange={(event) => setConversationSearch(event.target.value)} />
+          {conversationSearch && <button type="button" className="clear-conversation-search" aria-label="Clear conversation search" onClick={() => { setConversationSearch(""); window.requestAnimationFrame(() => conversationSearchInputRef.current?.focus()); }}><Icon name="close" /></button>}
+        </div>
+        <p className="sr-only" aria-live="polite" aria-atomic="true">{conversationSearch.trim() ? `${matchingConversations.length} conversations found.` : ""}</p>
         <div className="conversation-list">
           {sortedConversations.length === 0
             ? <p className="empty-history">Your conversations will appear here.</p>
-              : sortedConversations.map((conversation) => (
-              <div key={conversation.id} className={`conversation-row ${conversation.id === currentId && activeView === "chat" ? "active" : ""}`}>
-                <button type="button" aria-current={conversation.id === currentId && activeView === "chat" ? "page" : undefined} className="conversation-item" onClick={() => { stopPlayback(); setCurrentId(conversation.id); setActiveView("chat"); setMobileNav(false); }}>
-                  <span className="conversation-dot" />
-                  <span className="conversation-title">{conversation.title || "New conversation"}</span>
-                </button>
-                <button type="button" className="delete-conversation-button" aria-label={`Delete “${conversation.title || "New conversation"}” conversation`} title="Delete conversation" onClick={() => deleteConversation(conversation.id)}>
-                  <Icon name="trash" />
-                </button>
-              </div>
-            ))}
+              : matchingConversations.length === 0
+                ? <p className="empty-history" role="status">No conversations match “{conversationSearch.trim()}”.</p>
+                : <>
+                  {pinnedConversations.length > 0 && <section className="conversation-list-group" aria-label="Pinned conversations">
+                    <h2 className="conversation-group-label">PINNED</h2>
+                    {pinnedConversations.map(renderConversation)}
+                  </section>}
+                  {recentConversations.length > 0 && <section className="conversation-list-group" aria-label={normalizedConversationSearch ? "Matching recent conversations" : "Recent conversations"}>
+                    <h2 className="conversation-group-label">{normalizedConversationSearch ? "MATCHING CHATS" : "RECENT"}</h2>
+                    {recentConversations.map(renderConversation)}
+                  </section>}
+                </>}
         </div>
         <div className="sidebar-bottom">
           <div className="privacy-note"><span className="privacy-dot" /> Conversations stay in this browser</div>
-          <button className="settings-button" onClick={() => setShowSettings(true)}><Icon name="settings" /><span>Preferences</span></button>
+          <SidebarUtilities aboutActive={activeView === "about"} onAbout={() => navigateToView("about")} onPreferences={() => setShowSettings(true)} />
           <div className="user-chip"><div className="user-avatar">N</div><div><strong>Neo</strong><span>JNNCE AI assistant</span></div></div>
         </div>
       </aside>}
@@ -1038,11 +1212,12 @@ export default function App() {
       <main className="main-panel">
         <header className="topbar">
           {!kioskMode && <button ref={mobileMenuButtonRef} className="icon-button nav-toggle" aria-label="Open navigation" aria-expanded={mobileNav} onClick={() => setMobileNav(true)}><Icon name="menu" /></button>}
+          {!kioskMode && <button type="button" className="icon-button desktop-sidebar-toggle" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} aria-controls="conversation-sidebar" onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}><Icon name="sidebar" /></button>}
           <button ref={homeBrandRef} type="button" className="topbar-brand" aria-label="NeoByte home" onClick={() => navigateToView("start")}>
             <img src="/neobyte-ribbon-logo.png" alt="" />
             <span className="topbar-brand-copy"><strong>NeoByte</strong><span>{kioskMode ? "Public campus kiosk" : "JNNCE campus assistant"}</span></span>
           </button>
-          <div className="topbar-title"><span className="topbar-kicker">JAWAHARLAL NEHRU NATIONAL COLLEGE OF ENGINEERING</span><span>{kioskMode ? "Campus information kiosk" : activeView === "admissions" ? "Admissions guide" : activeView === "department" ? "EEE department explorer" : activeView === "start" ? "Your campus, made easier" : "Campus assistant"}</span></div>
+          <div className="topbar-title"><span className="topbar-kicker">JAWAHARLAL NEHRU NATIONAL COLLEGE OF ENGINEERING</span><span>{kioskMode ? "Campus information kiosk" : activeView === "admissions" ? "Admissions guide" : activeView === "department" ? "EEE department explorer" : activeView === "about" ? "About Us" : activeView === "start" ? "Your campus, made easier" : "Campus assistant"}</span></div>
           <div className="topbar-actions">
             <div className="mode-switch" role="group" aria-label="Conversation mode">
               <button aria-pressed={!preferences.voiceConversation} className={!preferences.voiceConversation ? "selected" : ""} onClick={() => setPreference("voiceConversation", false)}>Text</button>
@@ -1059,7 +1234,11 @@ export default function App() {
           {showCampusStart ? (kioskMode
             ? <KioskLaunchpad headingRef={kioskHeadingRef} audience={kioskAudience} onAudienceChange={setKioskAudience} onNavigate={navigateToView} onAsk={askFromJourney} />
             : <CampusLaunchpad audience={preferences.audience} onAudienceChange={setAudience} onNavigate={navigateToView} onAsk={askFromJourney} onEnterKiosk={enterKioskMode} />)
-          : activeView === "admissions" || activeView === "department" ? (
+          : activeView === "about" ? (
+            journeyLoading ? <div className="journey-loading" role="status"><span className="activity-pulse" aria-hidden="true"><i /><i /><i /></span><strong>Loading project information…</strong></div>
+              : journeyError ? <div className="journey-load-error" role="alert"><p className="eyebrow">PROJECT INFORMATION UNAVAILABLE</p><h1 tabIndex={-1}>About Us could not load.</h1><p>{journeyError}</p><button type="button" className="ask-neo-button" onClick={() => { setJourneyData(null); setJourneyReload((value) => value + 1); }}>Try again ↻</button></div>
+                : journeyData ? <AboutNeoByte data={journeyData.about} onBack={() => navigateToView("start")} /> : null
+          ) : activeView === "admissions" || activeView === "department" ? (
             journeyLoading ? <div className="journey-loading" role="status"><span className="activity-pulse" aria-hidden="true"><i /><i /><i /></span><strong>Gathering the campus records…</strong><span>Loading official JNNCE information for this guide.</span></div>
               : journeyError ? <div className="journey-load-error" role="alert"><p className="eyebrow">CAMPUS RECORDS UNAVAILABLE</p><h1 tabIndex={-1}>This guide could not load.</h1><p>{journeyError}</p><button type="button" className="ask-neo-button" onClick={() => { setJourneyData(null); setJourneyReload((value) => value + 1); }}>Try again ↻</button></div>
                 : journeyData ? activeView === "admissions"
@@ -1074,7 +1253,8 @@ export default function App() {
                 const sourceDetails: SourceReference[] = message.sourceDetails?.length
                   ? message.sourceDetails
                   : (message.sources ?? []).map((url) => ({ url, title: friendlySourceLabel(url), domain: new URL(url, window.location.href).hostname, status: "available" }));
-                const nextStep = message.role === "assistant" && !message.error ? nextStepForEvidence(sourceDetails) : null;
+                const precedingUserQuestion = messages.slice(0, index).reverse().find((prior) => prior.role === "user")?.content ?? "";
+                const nextStep = message.role === "assistant" && !message.error ? nextStepForEvidence(sourceDetails, precedingUserQuestion, message.content) : null;
                 return <article key={message.id} className={`message message-${message.role} ${message.error ? "message-error" : ""}`}>
                   {message.role === "assistant" && <div className="assistant-avatar" aria-hidden="true">N</div>}
                   <div className="message-content">
@@ -1082,8 +1262,8 @@ export default function App() {
                     <div className={`message-text ${message.role === "assistant" ? "message-markdown" : ""}`}>
                       {message.role === "assistant" ? <MessageContent text={message.content} onCopy={copyText} /> : message.content}
                     </div>
-                    {sourceDetails.length > 0 && <details className="source-details evidence-panel"><summary><span className="source-check">✓</span> Evidence used <span className="source-count">{sourceDetails.length}</span></summary><p className="evidence-disclaimer">Retrieved passages come from these records. Open the official page to confirm the latest details.</p><ul>{sourceDetails.map((source) => <li key={source.url}>
-                      <a href={source.url} target="_blank" rel="noreferrer"><strong>{source.title}</strong><span className="source-domain"> · {source.domain}</span><span aria-hidden="true"> ↗</span></a>
+                    {sourceDetails.length > 0 && <details className="source-details evidence-panel"><summary><span className="source-check">✓</span> Evidence used <span className="source-count">{sourceDetails.length}</span></summary><p className="evidence-disclaimer">{sourceDetails.some((source) => !source.url) ? "Retrieved records show their supplied source labels. Open an official link when one is available." : "Retrieved passages come from these records. Open the official page to confirm the latest details."}</p><ul>{sourceDetails.map((source) => <li key={`${source.url ?? source.source_label ?? "source"}:${source.title}`}>
+                      {source.url ? <a href={source.url} target="_blank" rel="noreferrer"><strong>{source.title}</strong><span className="source-domain"> · {source.domain}</span><span aria-hidden="true"> ↗</span></a> : <div className="local-source-label"><strong>{source.title}</strong><span className="source-domain"> · {source.source_label ?? "Local project record"}</span></div>}
                       {source.excerpt && <blockquote className="evidence-excerpt"><span>Retrieved passage</span><p>{source.excerpt}</p></blockquote>}
                       {source.data_as_of && <small className={sourceNeedsRecheck(source.data_as_of) ? "evidence-date evidence-date-recheck" : "evidence-date"}>{sourceNeedsRecheck(source.data_as_of) ? "Reconfirm current details · information dated " : "Information dated "}{formatSourceDate(source.data_as_of)}</small>}
                       {!source.data_as_of && source.checked_at && <small className="evidence-date">Page last checked {formatSourceDate(source.checked_at)}</small>}
@@ -1092,10 +1272,7 @@ export default function App() {
                     {nextStep && <section className="answer-next-step" aria-label="Suggested next step">
                       <div className="answer-next-step-mark" aria-hidden="true">↗</div>
                       <div className="answer-next-step-copy"><span className="section-kicker">NEXT STEP</span><strong>{nextStep.title}</strong><p>{nextStep.description}</p></div>
-                      <button type="button" onClick={() => {
-                        if ("view" in nextStep) navigateToView(nextStep.view);
-                        else draftEvidenceFollowUp(nextStep.question);
-                      }}>{nextStep.label}<span aria-hidden="true"> →</span></button>
+                      <button type="button" onClick={() => navigateToView(nextStep.view)}>{nextStep.label}<span aria-hidden="true"> →</span></button>
                     </section>}
                     {message.role === "assistant" && !message.error && <div className="message-tools">
                       <button onClick={() => void copyText(message.content)} aria-label="Copy response"><Icon name="copy" /> Copy</button>
@@ -1179,6 +1356,8 @@ export default function App() {
         </section>
       </div>}
     </div>
+    </LazyMotion>
+    </MotionConfig>
   );
 }
 

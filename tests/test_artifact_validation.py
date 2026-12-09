@@ -64,6 +64,16 @@ class ArtifactValidationTests(unittest.TestCase):
         self.assertEqual(index.ntotal, len(metadata))
         self.assertEqual(index.d, 3)
 
+    def test_curated_project_records_are_added_to_the_in_memory_retrieval_index(self):
+        self.create_files()
+        index, metadata, _ = self.load_with_patched_paths()
+        ids = {item.get("id") for item in metadata}
+        self.assertIn("neobyte_project_about", ids)
+        self.assertIn("neobyte_creator_syed_aftab", ids)
+        self.assertIn("neobyte_eee_ti_placement_syed_sahil_n", ids)
+        self.assertIn("jnnce_ise_faculty_sayed_aftab_ahamed", ids)
+        self.assertEqual(index.ntotal, len(metadata))
+
     def test_missing_index_fails_clearly(self):
         self.metadata_path.write_text("[]", encoding="utf-8")
         with patch.object(semantic_search, "INDEX_FILE", self.index_path):

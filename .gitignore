@@ -19,6 +19,9 @@ __pycache__/
 .env.*
 !.env.example
 *.key
+*.pem
+*.p12
+*.pfx
 secrets/
 credentials/
 
@@ -34,7 +37,10 @@ temp_gguf_split/
 *.tmp
 .pytest_cache/
 frontend/node_modules/
+node_modules/
 frontend/dist/
 frontend/.vite/
+frontend/playwright-report/
+frontend/test-results/
 .codex-build/
 *.tsbuildinfo

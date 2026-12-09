@@ -133,6 +133,8 @@ docker run --rm -p 8000:8000 \
 
 Configure the hosting platform's secret/environment settings for `GROQ_API_KEY`, expose port 8000 over HTTPS, and point the client/robot's `BACKEND_URL` at that service. No hosting provider is assumed. Keep the API key in server-side secret configuration.
 
+For separate free-tier hosting, deploy `frontend/` as a Vite static site on Vercel and run the FastAPI service from the repository root on Render using the existing `Dockerfile`. Set `VITE_API_BASE_URL` on Vercel to the Render service's HTTPS URL. Set `GROQ_API_KEY` in Render's secret settings and set `CORS_ALLOWED_ORIGINS` to the exact Vercel site origin (for example, `https://your-project.vercel.app`). Do not use a wildcard origin. The browser sends requests directly to the API; the key remains on Render.
+
 ## Dashboard and speech
 
 The React + Vite dashboard supports text chat, microphone recording, transcript review before sending, optional voice conversation, local conversation history, source links, copy/retry controls, theme preferences, and automatic or on-demand playback. Voice conversation uses separate transcription, chat, and synthesis requests so each displayed state corresponds to a real operation. `POST /api/v1/voice/chat` is also available to clients that prefer one multipart request.

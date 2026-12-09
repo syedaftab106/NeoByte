@@ -17,6 +17,7 @@ export interface Conversation {
   title: string;
   updatedAt: number;
   messages: Message[];
+  pinned?: boolean;
 }
 
 export interface ChatReply {
@@ -28,9 +29,10 @@ export interface ChatReply {
 }
 
 export interface SourceReference {
-  url: string;
+  url: string | null;
   title: string;
   domain: string;
+  source_label?: string | null;
   status: string;
   checked_at?: string | null;
   data_as_of?: string | null;
@@ -95,12 +97,33 @@ export interface EeeJourneyData {
     student_strength: Record<string, { boys: number; girls: number; total: number }>;
     faculty_strength: Record<string, number>;
     placements: Record<string, number | null>;
+    placement_highlight: PlacementHighlight;
   };
   records: CampusRecord[];
+}
+
+export interface PlacementHighlight {
+  student_name: string;
+  usn: string;
+  batch: string;
+  company: string;
+  selection: string;
+  internship_stipend_inr_per_month: number;
+  ppo: string;
+  source_label: string;
+}
+
+export interface NeoByteAbout {
+  description: string;
+  creators: string[];
+  guide: string;
+  department: string;
+  batch: string;
 }
 
 export interface CampusJourneyData {
   undergraduate: AdmissionsJourneyData;
   postgraduate: AdmissionsJourneyData;
   eee: EeeJourneyData;
+  about: NeoByteAbout;
 }

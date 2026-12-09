@@ -47,6 +47,7 @@ METADATA_FILE = PROJECT_ROOT / "scraper" / "jnnce_metadata.json"
 KNOWLEDGE_BASE_FILE = PROJECT_ROOT / "scraper" / "jnnce_knowledge_base.json"
 CURATED_EEE_FILE = PROJECT_ROOT / "scraper" / "curated_eee_department_board.json"
 CURATED_STUDENT_PARENT_FILE = PROJECT_ROOT / "scraper" / "curated_student_parent.json"
+CURATED_PROJECT_RECORDS_FILE = PROJECT_ROOT / "scraper" / "curated_project_records.json"
 
 MODEL_NAME = "all-MiniLM-L6-v2"
 
@@ -797,6 +798,7 @@ SOURCE_PRIORITY = {
     "official_institution_page": 0.6,
     "other_official_page": 0.45,
     "other_scraped_page": 0.25,
+    "user_supplied_project_record": 0.7,
     "unknown": 0.15,
 }
 
@@ -1842,7 +1844,7 @@ def load_data():
     # Keep the archived scraper output and its index untouched. Curated board
     # facts are a separate, higher-authority source layer appended only to the
     # in-memory index used for this process.
-    for curated_file in (CURATED_EEE_FILE, CURATED_STUDENT_PARENT_FILE):
+    for curated_file in (CURATED_EEE_FILE, CURATED_STUDENT_PARENT_FILE, CURATED_PROJECT_RECORDS_FILE):
         if not curated_file.exists():
             continue
         with open(curated_file, "r", encoding="utf-8") as file:
