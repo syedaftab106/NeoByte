@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Iterable, Mapping
 
+from rag.conversation import bounded_history
+
 
 SYSTEM_PROMPT = """You are the JNNCE institutional information assistant. Use the supplied
 JNNCE context as the sole evidence for claims about JNNCE. You may use general
@@ -259,8 +261,8 @@ def build_messages(
         "the requested scope and format."
     )
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
-    bounded_history = list(history)[-10:]
-    if bounded_history:
+    recent_history = bounded_history(history)
+    if recent_history:
         messages.append({
             "role": "system",
             "content": (
@@ -272,7 +274,7 @@ def build_messages(
         })
         messages.extend(
             {"role": turn["role"], "content": turn["content"]}
-            for turn in bounded_history
+            for turn in recent_history
             if turn.get("role") in {"user", "assistant"}
             and isinstance(turn.get("content"), str)
         )
@@ -286,10 +288,10 @@ def build_general_messages(
 ) -> list[dict[str, str]]:
     """Build a separate prompt for non-institutional conversation."""
     messages = [{"role": "system", "content": GENERAL_SYSTEM_PROMPT}]
-    bounded_history = list(history)[-10:]
+    recent_history = bounded_history(history)
     messages.extend(
         {"role": turn["role"], "content": turn["content"]}
-        for turn in bounded_history
+        for turn in recent_history
         if turn.get("role") in {"user", "assistant"}
         and isinstance(turn.get("content"), str)
     )

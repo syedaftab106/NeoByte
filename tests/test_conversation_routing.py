@@ -53,12 +53,18 @@ SURESH_RECORD = {
 class FakeLLM:
     config = SimpleNamespace(max_tokens=300)
 
-    def __init__(self):
+    def __init__(self, replies=None):
         self.calls = []
+        self.replies = list(replies or [])
 
     def generate(self, messages, **options):
         self.calls.append((messages, options))
-        return Generation("Stubbed answer.", 0.01)
+        reply = self.replies.pop(0) if self.replies else "Stubbed answer."
+        return Generation(reply, 0.01)
+
+
+def retrieved(record):
+    return {"score": 0.9, "semantic_score": 0.9, "data": record}
 
 
 class ConversationRoutingTests(unittest.TestCase):
@@ -124,7 +130,10 @@ class ConversationRoutingTests(unittest.TestCase):
         ))
 
     def test_project_details_follow_up_uses_the_supplied_creator_record(self):
-        llm = FakeLLM()
+        llm = FakeLLM([
+            "FOLLOW_UP: Who created the NeoByte project?",
+            "NeoByte was created by M Mohammed Safwan, Mohammed Suhail, Syed Aftab, and Syed Sahil N.",
+        ])
         pipeline = JNNCERAGPipeline(llm_client=llm)
         history = [
             {"role": "user", "content": "Project details"},
@@ -133,12 +142,16 @@ class ConversationRoutingTests(unittest.TestCase):
         with patch(
             "rag.rag_pipeline.semantic_search.load_data",
             return_value=(object(), [PROJECT_OVERVIEW], object()),
-        ), patch("rag.rag_pipeline.semantic_search.search", return_value=[]):
+        ), patch("rag.rag_pipeline.semantic_search.search", return_value=[retrieved(PROJECT_OVERVIEW)]):
             result = pipeline.answer("who created it", history=history)
 
         self.assertEqual([item["id"] for item in result.selected_chunks], ["neobyte_project_about"])
-        self.assertEqual(llm.calls[0][0][0]["content"], SYSTEM_PROMPT)
-        prompt = "\n".join(message["content"] for message in llm.calls[0][0])
+        self.assertEqual(llm.calls[0][1]["temperature"], 0)
+        self.assertEqual(llm.calls[0][1]["max_tokens"], 96)
+        self.assertIn("who created it", "\n".join(message["content"] for message in llm.calls[0][0]))
+        self.assertEqual(llm.calls[1][0][0]["content"], SYSTEM_PROMPT)
+        prompt = "\n".join(message["content"] for message in llm.calls[1][0])
+        self.assertIn("Project details", prompt)
         self.assertIn("M Mohammed Safwan", prompt)
         self.assertIn("Mohammed Suhail", prompt)
         self.assertIn("Syed Aftab", prompt)
@@ -146,8 +159,24 @@ class ConversationRoutingTests(unittest.TestCase):
         self.assertNotIn("Shreya R", prompt)
         self.assertNotIn("Ananya P", prompt)
 
+    def test_general_resume_guidance_never_routes_to_project_guide_record(self):
+        self.assertIsNone(asks_about_neobyte_guide(
+            "Can you guide me on how to write a resume?", [PROJECT_OVERVIEW]
+        ))
+        pipeline = JNNCERAGPipeline(llm_client=FakeLLM(["Here is a concise resume outline."]))
+        with patch(
+            "rag.rag_pipeline.semantic_search.load_data",
+            return_value=(object(), [PROJECT_OVERVIEW], object()),
+        ), patch("rag.rag_pipeline.semantic_search.search", side_effect=AssertionError("should remain general")):
+            result = pipeline.answer("Can you guide me on how to write a resume?")
+        self.assertEqual(result.selected_chunks, [])
+
     def test_plural_creator_follow_up_uses_team_batch_and_department(self):
-        pipeline = JNNCERAGPipeline(llm_client=FakeLLM())
+        llm = FakeLLM([
+            "FOLLOW_UP: What batch and department are the NeoByte creators from?",
+            "The NeoByte creators are from Batch 2027 in EEE (Electrical & Electronics Engineering).",
+        ])
+        pipeline = JNNCERAGPipeline(llm_client=llm)
         history = [
             {"role": "user", "content": "the creators"},
             {"role": "assistant", "content": "NeoByte creators: M Mohammed Safwan, Mohammed Suhail, Syed Aftab, Syed Sahil N."},
@@ -155,7 +184,7 @@ class ConversationRoutingTests(unittest.TestCase):
         with patch(
             "rag.rag_pipeline.semantic_search.load_data",
             return_value=(object(), [PROJECT_OVERVIEW], object()),
-        ):
+        ), patch("rag.rag_pipeline.semantic_search.search", return_value=[retrieved(PROJECT_OVERVIEW)]):
             result = pipeline.answer("what batch were they", history=history)
         self.assertIn("Batch 2027", result.answer)
         self.assertIn("EEE (Electrical & Electronics Engineering)", result.answer)
@@ -194,7 +223,10 @@ class ConversationRoutingTests(unittest.TestCase):
         self.assertEqual(result.sources, [])
 
     def test_general_follow_up_keeps_non_jnnce_referent_without_guessing_person(self):
-        llm = FakeLLM()
+        llm = FakeLLM([
+            "FOLLOW_UP: What did OpenAI build?",
+            "OpenAI built ChatGPT.",
+        ])
         pipeline = JNNCERAGPipeline(llm_client=llm)
         history = [
             {"role": "user", "content": "Who created ChatGPT?"},
@@ -206,8 +238,8 @@ class ConversationRoutingTests(unittest.TestCase):
         ):
             result = pipeline.answer("What did they build?", history=history)
         self.assertEqual(result.selected_chunks, [])
-        self.assertEqual(llm.calls[0][0][0]["content"], GENERAL_SYSTEM_PROMPT)
-        self.assertIn("OpenAI created ChatGPT", "\n".join(m["content"] for m in llm.calls[0][0]))
+        self.assertEqual(llm.calls[1][0][0]["content"], GENERAL_SYSTEM_PROMPT)
+        self.assertIn("OpenAI created ChatGPT", "\n".join(m["content"] for m in llm.calls[1][0]))
 
     def test_new_general_question_ignores_the_previous_jnnce_person(self):
         llm = FakeLLM()

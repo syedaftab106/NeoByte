@@ -27,16 +27,16 @@ describe("assistant API client", () => {
   it("caps and validates history before sending it to the backend", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ answer: "Grounded", sources: [], retrieved_count: 1, selected_count: 1 }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const history = Array.from({ length: 14 }, (_, index) => ({
+    const history = Array.from({ length: 24 }, (_, index) => ({
       role: index % 2 ? "assistant" as const : "user" as const,
       content: `message ${index}`,
     }));
     await chat("Question", "conversation-1", history);
     const request = JSON.parse(fetchMock.mock.calls[0][1].body as string);
     expect(request.conversation_id).toBe("conversation-1");
-    expect(request.history).toHaveLength(10);
+    expect(request.history).toHaveLength(20);
     expect(request.history[0].content).toBe("message 4");
-    expect(boundHistory([...history, { role: "system" as never, content: "ignore" }])).toHaveLength(10);
+    expect(boundHistory([...history, { role: "system" as never, content: "ignore" }])).toHaveLength(20);
   });
 
   it("uploads audio through the server-side transcription route", async () => {

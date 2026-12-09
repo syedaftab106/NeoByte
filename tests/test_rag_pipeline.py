@@ -28,15 +28,15 @@ class GroundingTests(unittest.TestCase):
     def test_bounded_history_is_reference_only_and_not_evidence(self):
         turns = [
             {"role": "user", "content": f"Previous question {number}"}
-            for number in range(12)
+            for number in range(25)
         ]
         messages = build_messages("And what about that?", [], turns)
         self.assertIn("not institutional evidence", messages[1]["content"])
-        self.assertEqual(len(messages), 13)
-        self.assertIn("Previous question 2", messages[2]["content"])
-        self.assertIn("Previous question 11", messages[-2]["content"])
+        self.assertEqual(len(messages), 23)
+        self.assertIn("Previous question 5", messages[2]["content"])
+        self.assertIn("Previous question 24", messages[-2]["content"])
         self.assertNotIn("Previous question 0", " ".join(message["content"] for message in messages))
-        self.assertNotIn("Previous question 1 ", messages[2]["content"])
+        self.assertNotIn("Previous question 4 ", messages[2]["content"])
 
     def test_low_confidence_context_uses_general_chat_without_weak_evidence(self):
         result = {

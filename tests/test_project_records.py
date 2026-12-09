@@ -102,6 +102,28 @@ class ProjectRecordTests(unittest.TestCase):
                 selected = prioritize_project_records(question, [], self.records)
                 self.assertEqual({record["id"] for record in selected}, expected)
 
+    def test_eee_placement_query_keeps_department_counts_with_poster_highlight(self):
+        board_record = {
+            "id": "eee_board_2026_placements",
+            "source_type": "curated_department_board",
+            "department": "EEE",
+            "fact_type": "placements",
+            "title": "EEE placement counts by academic year",
+            "source": "https://jnnce.ac.in/jnndemo/depteee.html",
+            "content": "EEE placement counts by academic year as of 01-04-2026.",
+        }
+        poster = self.by_id["neobyte_eee_ti_placement_syed_sahil_n"]
+        selected = prioritize_project_records(
+            "What are the recent EEE placements?",
+            [board_record],
+            [*self.records, board_record],
+        )
+        self.assertEqual({item["id"] for item in selected}, {
+            "eee_board_2026_placements",
+            "neobyte_eee_ti_placement_syed_sahil_n",
+            "neobyte_creator_syed_sahil_n",
+        })
+
     def test_poster_claims_and_local_evidence_label_are_exact(self):
         placement = self.by_id["neobyte_eee_ti_placement_syed_sahil_n"]
         self.assertEqual(placement["internship_stipend_inr_per_month"], 45000)

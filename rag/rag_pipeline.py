@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import sys
+import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -17,8 +19,15 @@ if str(SCRAPER_DIR) not in sys.path:
 import semantic_search  # noqa: E402
 
 from rag.admissions_context import curated_ug_programme_records
+from rag.conversation import (
+    bounded_history as bound_conversation_history,
+    contextualize_question,
+    needs_conversation_context as is_follow_up_candidate,
+)
 from rag.llm_client import Generation, GroqLLMClient
 from rag.prompt import build_general_messages, build_messages
+
+logger = logging.getLogger(__name__)
 
 
 MAX_CONTEXT_CHUNKS = 4
@@ -226,69 +235,8 @@ def needs_conversation_context(
     question: str,
     recent_exchange: list[dict[str, str]] | None = None,
 ) -> bool:
-    """Use history only for a clear reference or answer to a pending clarification."""
-    text = re.sub(r"\s+", " ", question.casefold()).strip()
-    if not text:
-        return False
-    if re.fullmatch(r"(?:no\s+)?you\s+(?:are|re)\s+not[?.! ]*", text):
-        return True
-
-    person_reference = bool(re.search(
-        r"\b(he|him|his|she|her|hers|they|them|their|theirs)\b", text
-    ))
-    if person_reference:
-        # Generic "they" questions with their own concrete topic do not need
-        # the previous chat (for example, "How do they make concrete?").
-        # A "what do they use?" question stays contextual because its object
-        # may be supplied by the prior answer.
-        if is_standalone_plural_they_question(text) and not re.search(
-            r"\b(he|him|his|she|her|hers|them|their|theirs)\b", text
-        ):
-            return False
-        return True
-
-    # These forms commonly add a facet to the previous answer even when the
-    # user supplies a new noun ("and the fees?", "what about hostels?").
-    continuation = re.match(
-        r"^(?:and|also|then|what about|how about|what else|anything else|"
-        r"anything more|more|why|how so|in that case|what do you mean by)\b",
-        text,
-    )
-    if continuation:
-        return bool(recent_exchange)
-
-    has_reference = bool(re.search(
-        r"\b(it|its|this|that|these|those|there|same|one|ones)\b", text
-    ))
-    if has_reference:
-        if re.search(r"\b(this|that|these|those)\s+[a-z0-9]+\b", text):
-            return False
-        return len(text.split()) <= 8 or bool(re.search(
-            r"\b(more|else|again|same|what does|what is|what about|how about)\b", text
-        ))
-
-    short_follow_up = bool(re.fullmatch(
-        r"(?:how much|how many|when|where|why|how|what|who|which(?: one| ones)?)[?.! ]*",
-        text,
-    ))
-    if short_follow_up and recent_exchange:
-        return True
-
-    # A short reply can answer Neo's clarification question (such as choosing
-    # CET after being asked for an entry route). Use only the latest exchange.
-    words = re.findall(r"[a-z0-9]+", text)
-    if len(words) <= 4 and recent_exchange:
-        last_assistant = next(
-            (turn.get("content", "").strip() for turn in reversed(recent_exchange)
-             if turn.get("role") == "assistant" and turn.get("content", "").strip()),
-            "",
-        )
-        if last_assistant.endswith("?") or re.search(
-            r"\b(which|what|choose|select|specify|clarify|tell me|please provide)\b",
-            last_assistant.casefold(),
-        ):
-            return True
-    return False
+    """Cheap gate for likely follow-ups; semantic resolution happens in the model."""
+    return is_follow_up_candidate(question, recent_exchange)
 
 
 def is_jnnce_information_question(
@@ -735,12 +683,11 @@ def prioritize_project_records(
         requests_placement_info and bool(re.search(r"\bti\b", question_text))
     )
     asks_about_eee_placements = requests_placement_info and bool(re.search(
-        r"\b(eee|electrical(?: and| &) electronics|department)\b", question_text
+        r"\b(eee|electrical(?: and| &) electronics)\b", question_text
     ))
-    asks_specific_placement_fact = bool(re.search(r"\b(ppo|stipend)\b", question_text))
     asks_about_neobyte = bool(re.search(
         r"\b(neobyte|this project|the project|our project|project details|project overview|"
-        r"project summary|campus assistant|you|your|our)\b",
+        r"project summary|campus assistant)\b",
         question_text,
     ))
     asks_creator_list = is_neobyte_creator_query(question_text) or (
@@ -751,18 +698,48 @@ def prioritize_project_records(
         r"\b(about|what|details|overview|summary|describe|description|purpose|feature|features|function|functions|does|do)\b",
         question_text,
     ))
+    asks_project_guide = asks_about_neobyte and bool(re.search(
+        r"\b(guide|guided|guidance|supervisor|supervised|mentor|mentored)\b",
+        question_text,
+    ))
+    asks_creator_group_details = asks_about_neobyte and bool(re.search(
+        r"\b(creators|creator team|team members|members|batch|department|branch|"
+        r"college|university|study|studied|from)\b",
+        question_text,
+    ))
 
     if target_creator:
         if target_creator.get("person_name") == "Syed Sahil N" and placement:
             return [target_creator, placement]
         return [target_creator]
-    if (asks_about_ti or asks_about_eee_placements or asks_specific_placement_fact) and placement:
+    if asks_about_ti and placement:
         sahil = next(
             (item for item in creator_records if item.get("person_name") == "Syed Sahil N"),
             None,
         )
-        return [item for item in (placement, sahil) if item is not None]
+        scoped: list[dict[str, Any]] = []
+        seen_ids: set[str] = set()
+        for item in [*selected, *[record for record in (placement, sahil) if record is not None]]:
+            record_id = str(item.get("id") or "")
+            if record_id and record_id not in seen_ids:
+                seen_ids.add(record_id)
+                scoped.append(item)
+        return scoped
+    if asks_about_eee_placements and placement:
+        department_placements = [
+            item for item in metadata
+            if item.get("source_type") == "curated_department_board"
+            and item.get("fact_type") == "placements"
+            and item.get("department") == "EEE"
+        ]
+        sahil = next(
+            (item for item in creator_records if item.get("person_name") == "Syed Sahil N"),
+            None,
+        )
+        return [*department_placements, placement, *([sahil] if sahil else [])]
     if asks_creator_list and roster:
+        return [roster]
+    if (asks_project_guide or asks_creator_group_details) and roster:
         return [roster]
     if asks_project_summary and roster:
         return [roster]
@@ -983,13 +960,31 @@ class JNNCERAGPipeline:
         if not question:
             raise ValueError("Please enter a question.")
 
-        conversation = history or []
-        recent_exchange = latest_exchange(conversation)
-        context_history = (
-            recent_exchange
-            if needs_conversation_context(question, recent_exchange)
-            else []
+        conversation = bound_conversation_history(history)
+        contextualization_started = time.perf_counter()
+        resolution = contextualize_question(question, conversation, self.llm_client)
+        contextualization_seconds = time.perf_counter() - contextualization_started
+        logger.debug(
+            "Conversation routing mode=%s history_messages=%d question_chars=%d context_ms=%.1f",
+            resolution.mode,
+            len(conversation),
+            len(question),
+            contextualization_seconds * 1000,
         )
+        if resolution.mode == "clarify":
+            return AnswerResult(
+                answer="Which person or topic are you referring to?",
+                sources=[],
+                source_details=[],
+                selected_chunks=[],
+                retrieved_chunks=[],
+                generation=None,
+            )
+        retrieval_question = resolution.retrieval_query
+        # The rewriter may inspect the bounded thread to find the referent, but
+        # answer generation only needs the latest exchange. This keeps older
+        # unrelated topics from competing with the retrieved evidence.
+        context_history = latest_exchange(conversation) if resolution.mode == "follow_up" else []
         ambiguous_person = ambiguous_aftab_answer(question, context_history)
         if ambiguous_person:
             return AnswerResult(
@@ -1035,90 +1030,11 @@ class JNNCERAGPipeline:
                 generation=generation,
             )
 
-        self._ensure_knowledge_base()
-        retrieval_question = question
-        if context_history:
-            previous_user_question = next(
-                (
-                    turn.get("content", "").strip()
-                    for turn in reversed(context_history)
-                    if turn.get("role") == "user" and turn.get("content", "").strip()
-                ),
-                "",
-            )
-            if previous_user_question:
-                retrieval_question = f"{previous_user_question} {question}"
-
-        guide_record = asks_about_neobyte_guide(retrieval_question, self.metadata)
-        if guide_record:
-            guide = str(guide_record.get("guide") or "the project guide").strip()
-            asks_who = bool(re.search(r"\b(who|name|which person|he|him|his|she|her)\b", question.casefold()))
-            answer = (
-                f"NeoByte’s project guide is {guide}."
-                if asks_who
-                else f"Yes. NeoByte’s project information lists {guide} as its project guide."
-            )
-            selected = [guide_record]
-            source_details = source_details_for_chunks(selected, self.metadata, retrieval_question)
-            return AnswerResult(
-                answer=answer,
-                sources=[source["url"] for source in source_details if source.get("url")],
-                source_details=source_details,
-                selected_chunks=selected,
-                retrieved_chunks=[],
-                generation=None,
-            )
-
-        guide_follow_up = neobyte_guide_follow_up_record(question, context_history, self.metadata)
-        if guide_follow_up:
-            guide = str(guide_follow_up.get("guide") or "the project guide").strip()
-            asks_about_work = bool(re.search(
-                r"\b(done|work|achiev(?:e|ed|ement|ements)|contribut(?:e|ed|ions))\b",
-                question.casefold(),
-            ))
-            already_shared_guide = any(
-                turn.get("role") == "assistant"
-                and re.search(r"\bproject guide\b", turn.get("content", ""), re.IGNORECASE)
-                for turn in context_history[-4:]
-            )
-            answer = (
-                f"The NeoByte project information lists {guide} as the project guide, "
-                "but it does not describe specific contributions or achievements."
-                if asks_about_work
-                else (
-                    "That’s all the additional verified information available: the project record lists him as NeoByte’s guide, but does not describe further contributions or achievements."
-                    if already_shared_guide
-                    else f"Alongside his EEE faculty role, NeoByte’s project information lists {guide} as its project guide. I don’t have other verified biographical details in the available records."
-                )
-            )
-            selected = [guide_follow_up]
-            source_details = source_details_for_chunks(selected, self.metadata, retrieval_question)
-            return AnswerResult(
-                answer=answer,
-                sources=[source["url"] for source in source_details if source.get("url")],
-                source_details=source_details,
-                selected_chunks=selected,
-                retrieved_chunks=[],
-                generation=None,
-            )
-
-        creator_group_follow_up = project_creator_group_follow_up(
-            question, context_history, self.metadata
+        clarification = (
+            unresolved_reference_reply(question, [], [])
+            if resolution.mode != "follow_up"
+            else None
         )
-        if creator_group_follow_up:
-            answer, record = creator_group_follow_up
-            selected = [record]
-            source_details = source_details_for_chunks(selected, self.metadata, question)
-            return AnswerResult(
-                answer=answer,
-                sources=[source["url"] for source in source_details if source.get("url")],
-                source_details=source_details,
-                selected_chunks=selected,
-                retrieved_chunks=[],
-                generation=None,
-            )
-
-        clarification = unresolved_reference_reply(question, context_history, self.metadata)
         if clarification:
             return AnswerResult(
                 answer=clarification,
@@ -1128,6 +1044,8 @@ class JNNCERAGPipeline:
                 retrieved_chunks=[],
                 generation=None,
             )
+
+        self._ensure_knowledge_base()
 
         if not is_jnnce_information_question(retrieval_question, self.metadata):
             generation = self._generate(
@@ -1163,6 +1081,7 @@ class JNNCERAGPipeline:
                 generation=generation,
             )
 
+        retrieval_started = time.perf_counter()
         retrieved = semantic_search.search(
             retrieval_question,
             self.index,
@@ -1171,6 +1090,12 @@ class JNNCERAGPipeline:
         )
         selected = select_context(retrieved, retrieval_question, self.metadata)
         selected = prioritize_project_records(retrieval_question, selected, self.metadata)
+        logger.debug(
+            "RAG retrieval method=hybrid retrieval_ms=%.1f candidate_ids=%s selected_ids=%s",
+            (time.perf_counter() - retrieval_started) * 1000,
+            [item.get("data", {}).get("id") for item in retrieved[:5]],
+            [item.get("id") for item in selected],
+        )
         curated_fee_grounding = (
             is_admissions_fee_query(retrieval_question)
             and any(

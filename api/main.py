@@ -290,9 +290,9 @@ def _campus_journey_payload() -> dict[str, object]:
 
 def _history_payload(history: list[HistoryMessage]) -> list[dict[str, str]]:
     try:
-        limit = int(os.getenv("CHAT_HISTORY_LIMIT", "10"))
+        limit = int(os.getenv("CHAT_HISTORY_LIMIT", "20"))
     except ValueError:
-        limit = 10
+        limit = 20
     limit = max(0, min(20, limit))
     return [item.model_dump() for item in history[-limit:]] if limit else []
 
@@ -328,7 +328,7 @@ async def _read_audio(upload: UploadFile) -> tuple[str, str, bytes]:
 
 
 def _parse_form_history(raw: str) -> list[HistoryMessage]:
-    if len(raw) > 32_000:
+    if len(raw) > 48_000:
         raise HTTPException(status_code=413, detail="Conversation context is too large.")
     try:
         value = json.loads(raw or "[]")
@@ -419,9 +419,9 @@ def create_app(
         stt_model = os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo").strip()
         tts_model = os.getenv("GROQ_TTS_MODEL", ENGLISH_MODEL).strip()
         try:
-            history_limit = max(0, min(20, int(os.getenv("CHAT_HISTORY_LIMIT", "10"))))
+            history_limit = max(0, min(20, int(os.getenv("CHAT_HISTORY_LIMIT", "20"))))
         except ValueError:
-            history_limit = 10
+            history_limit = 20
         return {
             "server_transcription_configured": configured and stt_model in ALLOWED_STT_MODELS,
             "server_speech_configured": configured and tts_model in MODEL_VOICES,
