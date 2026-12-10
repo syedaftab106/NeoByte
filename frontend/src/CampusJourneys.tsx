@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import * as m from "motion/react-m";
 import { useReducedMotion } from "motion/react";
 import type { ReactNode, RefObject } from "react";
-import type { AdmissionsJourneyData, AudienceRole, CampusRecord, EeeJourneyData, PlacementHighlight } from "./types";
+import type { AdmissionsJourneyData, AudienceRole, CampusRecord, EeeJourneyData } from "./types";
 
 const CHECKLIST_STORAGE_KEY = "neobyte-admissions-checklists-v1";
 const PLAN_SELECTION_STORAGE_KEY = "neobyte-admissions-selection-v1";
@@ -362,20 +362,6 @@ function PlacementChart({ data }: { data: EeeJourneyData["summary"]["placements"
   </div>;
 }
 
-function PlacementHighlightCard({ data, onAsk }: { data: PlacementHighlight; onAsk: (question: string) => void }) {
-  const stipend = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(data.internship_stipend_inr_per_month);
-  return <article className="placement-highlight" aria-labelledby="placement-highlight-heading">
-    <div className="placement-highlight-heading"><div><p className="section-kicker">RECENT PLACEMENT</p><h2 id="placement-highlight-heading">{data.student_name} · {data.company}</h2></div><span className="board-tag">Batch {data.batch}</span></div>
-    <dl className="placement-highlight-facts">
-      <div><dt>Selection</dt><dd>{data.selection}</dd></div>
-      <div><dt>Internship stipend</dt><dd>₹{stipend} per month</dd></div>
-      <div><dt>PPO</dt><dd>{data.ppo}</dd></div>
-      <div><dt>USN</dt><dd>{data.usn}</dd></div>
-    </dl>
-    <div className="placement-highlight-footer"><small>Source: {data.source_label}. No numeric PPO amount is stated on the poster.</small><button type="button" onClick={() => onAsk(`Tell me about Syed Sahil N's EEE department placement at Texas Instruments.`)}>Ask Neo ↗</button></div>
-  </article>;
-}
-
 function DepartmentExplorer({ data, onAsk, onBack }: { data: EeeJourneyData; onAsk: (question: string) => void; onBack: () => void }) {
   const [tab, setTab] = useState<DepartmentTab>("overview");
   const records = useMemo(() => data.records, [data.records]);
@@ -415,7 +401,6 @@ function DepartmentExplorer({ data, onAsk, onBack }: { data: EeeJourneyData; onA
           <div className="hod-card"><span className="hod-monogram" aria-hidden="true">HB</span><div><span>HEAD OF DEPARTMENT</span><strong>{data.summary.hod_person_name}</strong><small>Professor &amp; Head, EEE</small></div></div>
         </div>
         <div className="department-chart-grid"><StrengthChart data={data.summary.student_strength} /><PlacementChart data={data.summary.placements} /></div>
-        <PlacementHighlightCard data={data.summary.placement_highlight} onAsk={onAsk} />
         <div className="quick-discovery-grid">
           {[{ title: "Labs & tools", text: "Laboratories, e-facilities and software", count: facilities.length, tab: "facilities" as const }, { title: "People", text: "Faculty and technical staff", count: people.length, tab: "people" as const }, { title: "Research & student life", text: "Forums, workshops, grants and services", count: research.length, tab: "research" as const }].map((item) => <button type="button" key={item.tab} className="quick-discovery-card" onClick={() => setTab(item.tab)}><span className="discovery-count">{String(item.count).padStart(2, "0")} records</span><strong>{item.title}</strong><span>{item.text}</span><i aria-hidden="true">↗</i></button>)}
         </div>
@@ -423,7 +408,6 @@ function DepartmentExplorer({ data, onAsk, onBack }: { data: EeeJourneyData; onA
         {tab === "people" && <p className="department-tab-intro">Faculty, technical staff and supporting staff transcribed from the EEE information board.</p>}
         {tab === "facilities" && <p className="department-tab-intro">Explore the learning spaces and tools named on the EEE department board.</p>}
         {tab === "research" && <p className="department-tab-intro">Student forums, research activity, placements and services shown in the department snapshot.</p>}
-        {tab === "research" && <PlacementHighlightCard data={data.summary.placement_highlight} onAsk={onAsk} />}
         {tab === "people" && <div className="people-summary"><span><strong>{data.summary.faculty_count}</strong> faculty</span><span><strong>{data.summary.faculty_strength["Professors"] ?? 0}</strong> professors</span><span><strong>{data.summary.faculty_strength["Asst. Professors"] ?? 0}</strong> assistant professors</span></div>}
         <div className="record-grid">{cards.map((record) => <RecordCard key={record.id} record={record} action={<button type="button" className="record-ask" onClick={() => recordAsk(record)}>Ask Neo</button>} />)}</div>
         {cards.length === 0 && <p className="empty-records">No curated records are available in this section yet.</p>}

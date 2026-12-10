@@ -25,6 +25,19 @@ class GroundingTests(unittest.TestCase):
         self.assertIn("Never reveal", SYSTEM_PROMPT)
         self.assertNotIn("GROQ_API_KEY=", messages[1]["content"])
 
+    def test_current_project_facts_are_not_duplicated_in_system_prompts(self):
+        for system_prompt in (SYSTEM_PROMPT, GENERAL_SYSTEM_PROMPT):
+            for fact in (
+                "M Mohammed Safwan",
+                "Mohammed Suhail",
+                "Syed Aftab",
+                "Prof. Ajjanna N. G.",
+                "Texas Instruments",
+                "₹45,000",
+            ):
+                with self.subTest(prompt=system_prompt[:20], fact=fact):
+                    self.assertNotIn(fact, system_prompt)
+
     def test_bounded_history_is_reference_only_and_not_evidence(self):
         turns = [
             {"role": "user", "content": f"Previous question {number}"}

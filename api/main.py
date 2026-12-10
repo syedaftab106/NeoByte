@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import os
 import re
+import uuid
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
@@ -339,11 +341,35 @@ def _parse_form_history(raw: str) -> list[HistoryMessage]:
         raise HTTPException(status_code=422, detail="Conversation history is malformed.") from error
 
 
-def _answer(app: FastAPI, question: str, history: list[HistoryMessage]):
+def _answer(
+    app: FastAPI,
+    question: str,
+    history: list[HistoryMessage],
+    conversation_id: str | None = None,
+):
+    request_id = uuid.uuid4().hex[:12]
     try:
         if app.state.pipeline is None:
             app.state.pipeline = app.state.pipeline_factory()
-        result = app.state.pipeline.answer(question, history=_history_payload(history))
+        history_payload = _history_payload(history)
+        conversation_tag = (
+            hashlib.sha256(conversation_id.encode("utf-8")).hexdigest()[:12]
+            if conversation_id
+            else "untracked"
+        )
+        logger.debug(
+            "Chat request request_id=%s conversation_id=%s history_messages=%d question_chars=%d",
+            request_id,
+            conversation_tag,
+            len(history_payload),
+            len(question),
+        )
+        result = app.state.pipeline.answer(
+            question,
+            history=history_payload,
+            conversation_id=conversation_id,
+            request_id=request_id,
+        )
     except GroqConfigurationError as error:
         logger.error("Chat configuration is incomplete: %s", str(error).split(".")[0])
         raise HTTPException(status_code=503, detail=str(error)) from None
@@ -390,6 +416,20 @@ def create_app(
             allow_methods=["GET", "POST", "OPTIONS"],
             allow_headers=["*"],
         )
+
+    @app.middleware("http")
+    async def add_security_headers(request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault(
+            "Permissions-Policy", "camera=(self), microphone=(self), geolocation=()"
+        )
+        if request.url.path.startswith("/api/v1/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
     app.state.pipeline = None
     app.state.pipeline_factory = pipeline_factory or JNNCERAGPipeline
     app.state.transcriber = None
@@ -432,7 +472,7 @@ def create_app(
 
     @app.post("/api/v1/chat", response_model=ChatResponse)
     def chat(request: ChatRequest) -> ChatResponse:
-        return _answer(app, request.question, request.history)
+        return _answer(app, request.question, request.history, request.conversation_id)
 
     @app.post("/api/v1/voice/transcribe")
     async def transcribe(audio: UploadFile = File(...)) -> dict[str, str]:
@@ -499,7 +539,9 @@ def create_app(
             raise HTTPException(status_code=error.status_code, detail=str(error)) from None
         if not transcript.strip():
             raise HTTPException(status_code=422, detail="Speech recognition returned an empty transcript.")
-        answer = await asyncio.to_thread(_answer, app, transcript, history_items)
+        answer = await asyncio.to_thread(
+            _answer, app, transcript, history_items, conversation_id
+        )
         audio_url = None
         audio_error = None
         try:

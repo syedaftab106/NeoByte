@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import os
 import re
 import sys
 import time
+import uuid
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -939,6 +942,7 @@ class JNNCERAGPipeline:
         messages: list[dict[str, str]],
         *,
         temperature: float | None = None,
+        request_id: str | None = None,
     ) -> Generation:
         config = getattr(self.llm_client, "config", None)
         configured_limit = getattr(config, "max_tokens", 300)
@@ -949,28 +953,57 @@ class JNNCERAGPipeline:
             options["temperature"] = temperature
         generation = self.llm_client.generate(messages, **options)
         corrected = correct_known_jnnce_expansion(generation.text)
-        return replace(generation, text=corrected) if corrected != generation.text else generation
+        generation = replace(generation, text=corrected) if corrected != generation.text else generation
+        logger.debug(
+            "Answer generation request_id=%s elapsed_ms=%.1f prompt_tokens=%s completion_tokens=%s",
+            request_id or "untracked",
+            generation.elapsed_seconds * 1000,
+            generation.prompt_tokens,
+            generation.completion_tokens,
+        )
+        return generation
 
     def answer(
         self,
         question: str,
         history: list[dict[str, str]] | None = None,
+        *,
+        conversation_id: str | None = None,
+        request_id: str | None = None,
     ) -> AnswerResult:
         question = question.strip()
         if not question:
             raise ValueError("Please enter a question.")
 
+        request_id = request_id or uuid.uuid4().hex[:12]
+        conversation_tag = (
+            hashlib.sha256(conversation_id.encode("utf-8")).hexdigest()[:12]
+            if conversation_id
+            else "untracked"
+        )
         conversation = bound_conversation_history(history)
         contextualization_started = time.perf_counter()
         resolution = contextualize_question(question, conversation, self.llm_client)
         contextualization_seconds = time.perf_counter() - contextualization_started
         logger.debug(
-            "Conversation routing mode=%s history_messages=%d question_chars=%d context_ms=%.1f",
+            "Conversation routing request_id=%s conversation_id=%s mode=%s history_messages=%d question_chars=%d context_ms=%.1f",
+            request_id,
+            conversation_tag,
             resolution.mode,
             len(conversation),
             len(question),
             contextualization_seconds * 1000,
         )
+        if (
+            os.getenv("NEOBYTE_RAG_TRACE") == "1"
+            and os.getenv("APP_ENV", "").casefold() in {"local", "development", "test"}
+        ):
+            logger.debug(
+                "Local conversation trace request_id=%s latest_question=%r contextualized_query=%r",
+                request_id,
+                question,
+                resolution.retrieval_query,
+            )
         if resolution.mode == "clarify":
             return AnswerResult(
                 answer="Which person or topic are you referring to?",
@@ -1018,8 +1051,13 @@ class JNNCERAGPipeline:
         if is_casual_message(question):
             generation = self._generate(
                 question,
-                build_general_messages(question, context_history),
+                build_general_messages(
+                    question,
+                    context_history,
+                    interpreted_question=retrieval_question,
+                ),
                 temperature=0.4,
+                request_id=request_id,
             )
             return AnswerResult(
                 answer=generation.text,
@@ -1050,8 +1088,13 @@ class JNNCERAGPipeline:
         if not is_jnnce_information_question(retrieval_question, self.metadata):
             generation = self._generate(
                 question,
-                build_general_messages(question, context_history),
+                build_general_messages(
+                    question,
+                    context_history,
+                    interpreted_question=retrieval_question,
+                ),
                 temperature=0.4,
+                request_id=request_id,
             )
             return AnswerResult(
                 answer=generation.text,
@@ -1067,7 +1110,13 @@ class JNNCERAGPipeline:
             selected = [named_person_record]
             generation = self._generate(
                 question,
-                build_messages(question, selected, context_history),
+                build_messages(
+                    question,
+                    selected,
+                    context_history,
+                    interpreted_question=retrieval_question,
+                ),
+                request_id=request_id,
             )
             source_details = source_details_for_chunks(
                 selected, self.metadata, retrieval_question
@@ -1091,9 +1140,17 @@ class JNNCERAGPipeline:
         selected = select_context(retrieved, retrieval_question, self.metadata)
         selected = prioritize_project_records(retrieval_question, selected, self.metadata)
         logger.debug(
-            "RAG retrieval method=hybrid retrieval_ms=%.1f candidate_ids=%s selected_ids=%s",
+            "RAG retrieval request_id=%s conversation_id=%s method=hybrid retrieval_ms=%.1f candidate_ids=%s selected_ids=%s",
+            request_id,
+            conversation_tag,
             (time.perf_counter() - retrieval_started) * 1000,
-            [item.get("data", {}).get("id") for item in retrieved[:5]],
+            [
+                (
+                    item.get("data", {}).get("id"),
+                    round(float(item.get("score", 0.0)), 4),
+                )
+                for item in retrieved[:5]
+            ],
             [item.get("id") for item in selected],
         )
         curated_fee_grounding = (
@@ -1130,7 +1187,13 @@ class JNNCERAGPipeline:
 
         generation = self._generate(
             question,
-            build_messages(question, selected, context_history),
+            build_messages(
+                question,
+                selected,
+                context_history,
+                interpreted_question=retrieval_question,
+            ),
+            request_id=request_id,
         )
         source_details = source_details_for_chunks(selected, self.metadata, retrieval_question)
         sources = [source["url"] for source in source_details if source.get("url")]

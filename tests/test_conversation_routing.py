@@ -89,6 +89,27 @@ class ConversationRoutingTests(unittest.TestCase):
             with self.subTest(question=question):
                 self.assertTrue(needs_conversation_context(question, recent))
 
+    def test_complete_new_questions_are_not_rewritten_after_a_previous_prompt(self):
+        clarification = [{
+            "role": "assistant",
+            "content": "Which person or topic are you referring to?",
+        }]
+        ordinary_prompt = [{
+            "role": "assistant",
+            "content": "How can I help you today?",
+        }]
+        for question in (
+            "What is EEE?",
+            "Who is Aftab?",
+            "What are the fees?",
+            "How does CET work?",
+            "Tell me about admissions.",
+        ):
+            with self.subTest(question=question):
+                self.assertFalse(needs_conversation_context(question, clarification))
+                self.assertFalse(needs_conversation_context(question, ordinary_prompt))
+        self.assertTrue(needs_conversation_context("The guide.", clarification))
+
     def test_standalone_general_question_does_not_inherit_a_person_topic(self):
         recent = [
             {"role": "user", "content": "Who is Dr. H.B. Suresh?"},

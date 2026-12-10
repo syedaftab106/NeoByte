@@ -635,16 +635,6 @@ kbd { margin-left: auto; padding: 2px 5px; border: 1px solid var(--line); border
 .placement-track { height: 5px; }
 .placement-track span { background: color-mix(in srgb, var(--accent) 75%, var(--line-strong)); }
 .placement-missing { grid-column: 2 / 4; color: var(--subtle); font-size: 14px; font-style: italic; }
-.placement-highlight { margin-top: 13px; padding: 18px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); }
-.placement-highlight-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.placement-highlight-heading h2 { margin: 0; font: 650 18px var(--font-sans); letter-spacing: -.025em; }
-.placement-highlight-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 17px 0; }
-.placement-highlight-facts > div { display: grid; align-content: start; gap: 3px; }
-.placement-highlight-facts dt { color: var(--subtle); font-size: 14px; font-weight: 700; }
-.placement-highlight-facts dd { margin: 0; color: var(--ink); font-size: 14px; line-height: 1.5; }
-.placement-highlight-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
-.placement-highlight-footer small { max-width: 700px; color: var(--subtle); font-size: 14px; line-height: 1.5; }
-.placement-highlight-footer button { padding: 5px 0; border: 0; color: var(--accent-deep); background: transparent; cursor: pointer; font-size: 14px; }
 .quick-discovery-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
 .quick-discovery-card { display: grid; position: relative; gap: 6px; min-height: 105px; padding: 12px; border: 1px solid var(--line); border-radius: 11px; color: var(--ink); background: var(--panel); cursor: pointer; text-align: left; transition: border-color var(--motion-fast), transform var(--motion-fast), box-shadow var(--motion-fast); }
 .quick-discovery-card:hover { transform: translateY(-1px); border-color: var(--accent); box-shadow: var(--shadow-soft); }
@@ -723,8 +713,6 @@ kbd { margin-left: auto; padding: 2px 5px; border: 1px solid var(--line); border
   .department-highlights-copy h2 { font-size: 15px; }
   .hod-card { max-width: 310px; }
   .department-chart-grid { grid-template-columns: 1fr; gap: 8px; }
-  .placement-highlight { padding: 13px; }
-  .placement-highlight-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .quick-discovery-grid { grid-template-columns: 1fr; gap: 7px; }
   .quick-discovery-card { min-height: 85px; }
   .record-grid { grid-template-columns: 1fr; gap: 8px; }
@@ -927,7 +915,7 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 
 .app-shell, .sidebar, .main-panel, .topbar, .composer, .about-card, .journey-card,
 .admissions-selection, .checklist-panel, .admissions-evidence, .department-highlights,
-.placement-highlight, .record-card, .source-details, .answer-next-step, .kiosk-task-card {
+.record-card, .source-details, .answer-next-step, .kiosk-task-card {
   transition-timing-function: var(--motion-ease);
 }
 .sidebar { padding-top: 18px; }
@@ -1029,13 +1017,13 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .journey-stepper { gap: 8px; font-family: var(--font-mono); font-size: 11px; letter-spacing: .02em; }
 .journey-step i { border-radius: 5px; }
 .admissions-selection, .checklist-panel, .admissions-evidence, .about-card,
-.department-highlights, .placement-highlight, .record-card {
+.department-highlights, .record-card {
   border-radius: 8px;
   box-shadow: none;
 }
 .admissions-selection, .checklist-panel, .admissions-evidence, .about-card { padding: 17px; }
 .about-card h2, .panel-heading h2, .evidence-title h2, .department-highlights-copy h2,
-.placement-highlight-heading h2, .kiosk-task-card strong { font-family: var(--font-sans); letter-spacing: -.025em; }
+.kiosk-task-card strong { font-family: var(--font-sans); letter-spacing: -.025em; }
 .about-card h2 { font-size: 18px; }
 .panel-heading h2, .evidence-title h2 { font-size: 16px; }
 .record-card { background: var(--panel); }
