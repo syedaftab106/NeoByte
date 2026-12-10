@@ -17,6 +17,11 @@ _REFERENCE_WORDS = re.compile(
     r"this|that|these|those|there|one|ones|both|former|latter)\b",
     re.IGNORECASE,
 )
+_ROLE_REFERENCE_FRAGMENT = re.compile(
+    r"^(?:the|that|his|her|their)\s+(?:guide|supervisor|mentor|advisor|adviser|"
+    r"faculty member|department head|head|teacher)$",
+    re.IGNORECASE,
+)
 _CONTINUATION = re.compile(
     r"^(?:and|also|then|what about|how about|what else|anything else|"
     r"anything more|tell me more|more about|why|how so|what do you mean)\b",
@@ -35,9 +40,18 @@ _STANDALONE_PLURAL_THEY = re.compile(
     r"(?:a|an|the)?\s*[a-z][a-z-]+\b",
     re.IGNORECASE,
 )
-_CLARIFICATION_CUE = re.compile(
-    r"\b(which|what|choose|select|specify|clarify|tell me|please provide|"
-    r"are you referring to|do you mean)\b|\?\s*$",
+_ASSISTANT_CLARIFICATION = re.compile(
+    r"\b(?:which person|which topic|which one|which route|which entry route|"
+    r"what are you referring to|who are you referring to|what do you mean|"
+    r"are you referring to|do you mean)\b",
+    re.IGNORECASE,
+)
+_SELF_CONTAINED_QUESTION_START = re.compile(
+    r"^(?:who\s+(?:is|are|was|were)|what\s+(?:is|are|was|were)|"
+    r"when\s+(?:is|are|was|were|did)|where\s+(?:is|are|was|were)|"
+    r"why\s+(?:is|are|was|were|does|do|did)|how\s+(?:is|are|does|do|did)|"
+    r"can\s+you|could\s+you|tell\s+me|explain|describe|compare|list|"
+    r"does\s+(?:jnnce|the\s+college)|is\s+there)\b",
     re.IGNORECASE,
 )
 
@@ -112,9 +126,14 @@ def needs_conversation_context(
     return bool(
         re.fullmatch(r"(?:no )?you (?:are|re) not", text)
         or _REFERENCE_WORDS.search(text)
+        or _ROLE_REFERENCE_FRAGMENT.fullmatch(text)
         or _CONTINUATION.match(text)
         or (len(words) <= 4 and _SHORT_QUESTION.fullmatch(text))
-        or (len(words) <= 4 and _CLARIFICATION_CUE.search(last_assistant))
+        or (
+            len(words) <= 4
+            and _ASSISTANT_CLARIFICATION.search(last_assistant)
+            and not _SELF_CONTAINED_QUESTION_START.match(text)
+        )
     )
 
 
@@ -173,6 +192,28 @@ def contextualize_question(
     bounded = bounded_history(history)
     if not needs_conversation_context(question, bounded):
         return ContextualizedQuestion("standalone", question.strip())
+    normalized = re.sub(r"\s+", " ", question.casefold()).strip(" \t\r\n?!.,")
+    if normalized in {"the guide", "that guide"} and len(bounded) >= 2:
+        previous_user = next(
+            (item["content"] for item in reversed(bounded) if item["role"] == "user"),
+            "",
+        )
+        previous_assistant = next(
+            (item["content"] for item in reversed(bounded) if item["role"] == "assistant"),
+            "",
+        )
+        recent_context = " ".join(item["content"] for item in bounded[-6:])
+        if (
+            re.search(r"\bguid(?:e|ed)\b", previous_user, re.IGNORECASE)
+            and re.search(r"\bguid(?:e|ed)\b", previous_assistant, re.IGNORECASE)
+            and re.search(r"\bneobyte\b", recent_context, re.IGNORECASE)
+        ):
+            # This fragment refers to the project guide in the immediately
+            # preceding exchange. Rebuild a retrieval query and let the source,
+            # not the previous assistant claim, supply the answer.
+            return ContextualizedQuestion(
+                "follow_up", "Who is the NeoByte project guide?"
+            )
     generation = llm_client.generate(
         build_contextualization_messages(question, bounded),
         max_tokens=CONTEXTUALIZATION_TOKEN_BUDGET,

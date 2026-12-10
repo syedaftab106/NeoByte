@@ -12,7 +12,7 @@ from rag.conversation import (
     parse_contextualization,
 )
 from rag.llm_client import Generation
-from rag.prompt import GENERAL_SYSTEM_PROMPT, SYSTEM_PROMPT
+from rag.prompt import GENERAL_SYSTEM_PROMPT, SYSTEM_PROMPT, build_general_messages
 from rag.rag_pipeline import JNNCERAGPipeline
 
 
@@ -90,6 +90,47 @@ class ContextualizationTests(unittest.TestCase):
         self.assertFalse(needs_conversation_context("How do they make concrete?", history))
         self.assertFalse(needs_conversation_context("How do I write a resume?", history))
 
+    def test_short_complete_question_after_clarification_starts_a_new_topic(self):
+        history = [{"role": "assistant", "content": "Which person or topic are you referring to?"}]
+        self.assertFalse(needs_conversation_context("What is EEE?", history))
+        self.assertFalse(needs_conversation_context("Who is Aftab?", history))
+        self.assertTrue(needs_conversation_context("The guide.", history))
+
+    def test_role_only_fragment_uses_history_without_needing_prior_clarification(self):
+        history = [
+            {"role": "user", "content": "Who are the creators of NeoByte?"},
+            {"role": "assistant", "content": "Four students created NeoByte."},
+            {"role": "user", "content": "Who guided them?"},
+            {"role": "assistant", "content": "The creators were guided by Prof. Ajjanna N. G."},
+        ]
+        self.assertTrue(needs_conversation_context("The guide.", history))
+        self.assertFalse(needs_conversation_context("The guide.", []))
+
+    def test_project_guide_fragment_rewrites_to_grounded_retrieval_query(self):
+        history = [
+            {"role": "user", "content": "Who are the creators of you?"},
+            {"role": "assistant", "content": "The creators of NeoByte are four students."},
+            {"role": "user", "content": "Who guided them?"},
+            {"role": "assistant", "content": "The creators were guided by Prof. Ajjanna N. G."},
+        ]
+        llm = QueueLLM("This should not be called")
+
+        result = contextualize_question("The guide.", history, llm)
+
+        self.assertEqual(result.mode, "follow_up")
+        self.assertEqual(result.retrieval_query, "Who is the NeoByte project guide?")
+        self.assertEqual(llm.calls, [])
+
+    def test_context_resolved_question_is_supplied_to_general_answer_prompt(self):
+        messages = build_general_messages(
+            "How is it made?",
+            [{"role": "user", "content": "What is concrete?"}],
+            interpreted_question="How is concrete made?",
+        )
+        self.assertIn("Latest user message: How is it made?", messages[-1]["content"])
+        self.assertIn("How is concrete made?", messages[-1]["content"])
+        self.assertIn("Context-resolved interpretation", messages[-1]["content"])
+
     def test_parser_accepts_only_explicit_single_line_protocol(self):
         self.assertEqual(parse_contextualization("FOLLOW_UP: Who guided NeoByte?" ).mode, "follow_up")
         self.assertEqual(parse_contextualization("STANDALONE: What is photosynthesis?" ).mode, "standalone")
@@ -116,6 +157,77 @@ class ContextualizationTests(unittest.TestCase):
 
 
 class ConversationIsolationRegressionTests(unittest.TestCase):
+    def test_original_guide_fragment_uses_retrieved_project_guide_fact(self):
+        llm = QueueLLM("The NeoByte project guide is Prof. Ajjanna N. G.")
+        pipeline = JNNCERAGPipeline(llm_client=llm)
+        history = [
+            {"role": "user", "content": "Who are the creators of you?"},
+            {"role": "assistant", "content": "The creators of NeoByte are four students."},
+            {"role": "user", "content": "Who guided them?"},
+            {"role": "assistant", "content": "The creators were guided by Prof. Ajjanna N. G."},
+        ]
+        with patch(
+            "rag.rag_pipeline.semantic_search.load_data",
+            return_value=(object(), [PROJECT], object()),
+        ), patch(
+            "rag.rag_pipeline.semantic_search.search",
+            return_value=[retrieved(PROJECT)],
+        ) as search_mock:
+            result = pipeline.answer("The guide.", history)
+
+        self.assertEqual(search_mock.call_args.args[0], "Who is the NeoByte project guide?")
+        self.assertEqual(result.answer, "The NeoByte project guide is Prof. Ajjanna N. G.")
+        self.assertEqual(len(llm.calls), 1)
+
+    def test_minimal_guide_follow_up_interpretation_reaches_final_answer_prompt(self):
+        llm = QueueLLM(
+            "FOLLOW_UP: Who is the NeoByte project guide?",
+            "The NeoByte project guide is Prof. Ajjanna N. G.",
+        )
+        pipeline = JNNCERAGPipeline(llm_client=llm)
+        history = [
+            {"role": "user", "content": "Who are the NeoByte creators?"},
+            {"role": "assistant", "content": "M Mohammed Safwan, Mohammed Suhail, Syed Aftab, and Syed Sahil N."},
+            {"role": "user", "content": "Who guided them?"},
+            {"role": "assistant", "content": "Which person or topic are you referring to?"},
+        ]
+        with patch(
+            "rag.rag_pipeline.semantic_search.load_data",
+            return_value=(object(), [PROJECT], object()),
+        ), patch(
+            "rag.rag_pipeline.semantic_search.search",
+            return_value=[retrieved(PROJECT)],
+        ) as search_mock:
+            result = pipeline.answer("The guide.", history=history)
+
+        self.assertEqual(search_mock.call_args.args[0], "Who is the NeoByte project guide?")
+        self.assertEqual(result.answer, "The NeoByte project guide is Prof. Ajjanna N. G.")
+        final_prompt = "\n".join(message["content"] for message in llm.calls[1][0])
+        self.assertIn("User question: The guide.", final_prompt)
+        self.assertIn("Context-resolved interpretation of the latest message: Who is the NeoByte project guide?", final_prompt)
+        self.assertIn("Project guide: Prof. Ajjanna N. G.", final_prompt)
+
+    def test_general_follow_up_uses_rewritten_query_but_answers_latest_message(self):
+        llm = QueueLLM(
+            "FOLLOW_UP: How is concrete made?",
+            "Concrete is made by mixing cement, water, and aggregates.",
+        )
+        pipeline = JNNCERAGPipeline(llm_client=llm)
+        history = [
+            {"role": "user", "content": "What is concrete?"},
+            {"role": "assistant", "content": "Concrete is a construction material."},
+        ]
+        with patch(
+            "rag.rag_pipeline.semantic_search.load_data",
+            return_value=(object(), [], object()),
+        ):
+            result = pipeline.answer("How is it made?", history=history)
+
+        self.assertEqual(result.answer, "Concrete is made by mixing cement, water, and aggregates.")
+        self.assertEqual(llm.calls[1][0][0]["content"], GENERAL_SYSTEM_PROMPT)
+        self.assertIn("Latest user message: How is it made?", llm.calls[1][0][-1]["content"])
+        self.assertIn("How is concrete made?", llm.calls[1][0][-1]["content"])
+
     def test_creator_followup_resolves_guide_without_older_topic_leaking(self):
         llm = QueueLLM(
             "FOLLOW_UP: Who guided the NeoByte project creators?",

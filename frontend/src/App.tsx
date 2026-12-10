@@ -1233,7 +1233,7 @@ export default function App() {
                 </>}
         </div>
         <div className="sidebar-bottom">
-          <div className="privacy-note"><span className="privacy-dot" /> Conversations stay in this browser</div>
+          <div className="privacy-note"><span className="privacy-dot" /> Chats stay in this browser; questions, recent context and voice audio may go to Groq</div>
           <SidebarUtilities aboutActive={activeView === "about"} onAbout={() => navigateToView("about")} onPreferences={openPreferences} />
         </div>
       </aside>}
@@ -1346,7 +1346,7 @@ export default function App() {
               </div>
             </div>
           </form>
-          <p className="composer-disclaimer">{kioskMode ? "Check the linked official records for current details. This kiosk session will clear after inactivity." : "For current college details, check the cited official pages or contact JNNCE."}</p>
+          <p className="composer-disclaimer">{kioskMode ? "Questions, recent context and voice audio may go to Groq. This kiosk session clears after inactivity." : "For current college details, check the cited official pages or contact JNNCE."}</p>
         </footer>}
       </main>
 

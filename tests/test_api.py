@@ -13,8 +13,11 @@ from rag.rag_pipeline import JNNCERAGPipeline
 
 
 class FakePipeline:
-    def answer(self, question, history=None):
+    def answer(self, question, history=None, *, conversation_id=None, request_id=None):
         self.history = history or []
+        self.histories = getattr(self, "histories", []) + [self.history]
+        self.conversation_id = conversation_id
+        self.request_id = request_id
         return SimpleNamespace(
             answer="The EEE sanctioned intake is 60.",
             sources=["https://jnnce.ac.in/jnndemo/depteee.html"],
@@ -83,6 +86,14 @@ class ApiTests(unittest.TestCase):
         body = response.text.lower()
         self.assertNotIn("groq_api_key", body)
         self.assertNotIn("test-secret", body)
+
+    def test_api_responses_have_security_headers_and_are_not_cached(self):
+        response = self.client.get("/api/v1/config")
+        self.assertEqual(response.headers["x-content-type-options"], "nosniff")
+        self.assertEqual(response.headers["x-frame-options"], "DENY")
+        self.assertEqual(response.headers["referrer-policy"], "strict-origin-when-cross-origin")
+        self.assertEqual(response.headers["permissions-policy"], "camera=(self), microphone=(self), geolocation=()")
+        self.assertEqual(response.headers["cache-control"], "no-store")
 
     def test_chat_returns_answer_sources_and_counts(self):
         response = self.client.post("/api/v1/chat", json={"question": "What is EEE intake?"})
@@ -154,6 +165,23 @@ class ApiTests(unittest.TestCase):
         })
         self.assertEqual(response.status_code, 200)
         self.assertEqual(pipeline.history, [{"role": "user", "content": "Tell me about EEE."}])
+        self.assertEqual(pipeline.conversation_id, "chat-1")
+        self.assertRegex(pipeline.request_id, r"^[0-9a-f]{12}$")
+
+    def test_separate_chat_requests_receive_only_their_supplied_history(self):
+        pipeline = FakePipeline()
+        client = TestClient(create_app(lambda: pipeline))
+        for conversation_id, message in (("one", "EEE question"), ("two", "CSE question")):
+            response = client.post("/api/v1/chat", json={
+                "question": "What about it?",
+                "conversation_id": conversation_id,
+                "history": [{"role": "user", "content": message}],
+            })
+            self.assertEqual(response.status_code, 200)
+        self.assertEqual(pipeline.histories, [
+            [{"role": "user", "content": "EEE question"}],
+            [{"role": "user", "content": "CSE question"}],
+        ])
 
     def test_transcription_uses_injected_server_provider(self):
         class FakeTranscriber:
@@ -162,8 +190,9 @@ class ApiTests(unittest.TestCase):
                 return "What is the intake of EEE?"
 
         transcriber = FakeTranscriber()
+        pipeline = FakePipeline()
         client = TestClient(create_app(
-            lambda: FakePipeline(),
+            lambda: pipeline,
             transcription_factory=lambda: transcriber,
         ))
         response = client.post(
@@ -234,8 +263,9 @@ class ApiTests(unittest.TestCase):
             def synthesize(self, text):
                 return sample_wav()
 
+        pipeline = FakePipeline()
         client = TestClient(create_app(
-            lambda: FakePipeline(),
+            lambda: pipeline,
             transcription_factory=FakeTranscriber,
             tts_factory=FakeTTS,
         ))
@@ -250,6 +280,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(payload["answer"], "The EEE sanctioned intake is 60.")
         self.assertTrue(payload["audio_url"].startswith("data:audio/wav;base64,"))
         self.assertIsNone(payload["audio_error"])
+        self.assertEqual(pipeline.conversation_id, "chat-voice")
 
     def test_synthesize_returns_non_cached_wav(self):
         class FakeTTS:
