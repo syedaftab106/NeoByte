@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, boundHistory, chat, friendlySourceLabel, synthesize, transcribe, voiceChat } from "./api";
+import { ApiError, boundHistory, chat, evidenceSources, friendlySourceLabel, synthesize, transcribe, voiceChat } from "./api";
 import {
   browserLanguageForText,
   chooseBrowserVoice,
@@ -96,6 +96,19 @@ describe("assistant API client", () => {
     expect(friendlySourceLabel("https://jnnce.ac.in/jnndemo/ug.html")).toBe("Undergraduate programmes");
     expect(friendlySourceLabel("https://jnnce.ac.in/jnndemo/aboutjnnce.html")).toBe("About JNNCE");
     expect(friendlySourceLabel("not-a-url-or-file-path")).toBe("JNNCE source");
+  });
+
+  it("keeps supplied labels and skips invalid or misleading saved citations", () => {
+    const official = "https://jnnce.ac.in/jnndemo/ug.html";
+    expect(evidenceSources([], ["http://[", "https://otherjnnce.ac.in/ug.html", official]))
+      .toEqual([{ url: official, domain: "jnnce.ac.in", title: "Undergraduate programmes", status: "available" }]);
+    const local = { url: null, title: "Project", domain: "", status: "provided", source_label: "Project record" };
+    expect(evidenceSources([local])).toEqual([local]);
+  });
+
+  it("does not save a malformed successful reply as a message", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ sources: [] }))));
+    await expect(chat("Question", "test", [])).rejects.toThrow("incomplete reply");
   });
 });
 

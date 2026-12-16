@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { domAnimation, LazyMotion, MotionConfig } from "motion/react";
-import { ApiError, boundHistory, chat, friendlySourceLabel, getCampusJourneys, prepareVoiceText, synthesize, transcribe } from "./services/api";
+import { ApiError, boundHistory, chat, evidenceSources, getCampusJourneys, prepareVoiceText, synthesize, transcribe } from "./services/api";
 import {
   browserLanguageForText,
   browserVoiceKey,
@@ -1277,9 +1277,7 @@ export default function App() {
               {messages.map((message, index) => {
                 const messageSpeech = speechFeedback?.messageId === message.id ? speechFeedback : null;
                 const speechActive = playingId === message.id;
-                const sourceDetails: SourceReference[] = message.sourceDetails?.length
-                  ? message.sourceDetails
-                  : (message.sources ?? []).map((url) => ({ url, title: friendlySourceLabel(url), domain: new URL(url, window.location.href).hostname, status: "available" }));
+                const sourceDetails = evidenceSources(message.sourceDetails, message.sources);
                 const precedingUserQuestion = messages.slice(0, index).reverse().find((prior) => prior.role === "user")?.content ?? "";
                 const nextStep = message.role === "assistant" && !message.error ? nextStepForEvidence(sourceDetails, precedingUserQuestion, message.content) : null;
                 return <article key={message.id} className={`message message-${message.role} ${message.error ? "message-error" : ""}`}>
