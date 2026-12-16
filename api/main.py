@@ -13,25 +13,28 @@ import uuid
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 from typing import Literal
 
-from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, constr
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from rag.llm_client import GroqClientError, GroqConfigurationError
+from rag.privacy import redact_private_text, student_names
+from rag.project_records import load_project_records
 from rag.rag_pipeline import JNNCERAGPipeline
 from services.speech_to_text import ALLOWED_STT_MODELS, GroqSpeechToText, SpeechToTextError
 from services.text_to_speech import (
-    ENGLISH_MODEL,
     MAX_TTS_CHARACTERS,
-    MODEL_VOICES,
     GroqTTSProvider,
     TTSProvider,
     TTSProviderError,
-    UnsupportedSpeechLanguage,
+    configured_tts_voice,
     prepare_speech_text,
     validate_wav,
 )
@@ -40,8 +43,9 @@ logger = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 STUDENT_PARENT_DATA = PROJECT_ROOT / "scraper" / "curated_student_parent.json"
 EEE_BOARD_DATA = PROJECT_ROOT / "scraper" / "curated_eee_department_board.json"
-PROJECT_INFO_DATA = PROJECT_ROOT / "scraper" / "curated_project_records.json"
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
+MAX_QUESTION_LENGTH = 2000
+MAX_JSON_BYTES = 1024 * 1024  # Includes escaped Unicode and up to 40 history turns.
 ALLOWED_AUDIO_TYPES = {
     "audio/webm": ("webm", "audio/webm"),
     "audio/wav": ("wav", "audio/wav"),
@@ -66,13 +70,38 @@ ALLOWED_AUDIO_EXTENSIONS = {
 }
 
 
+class RequestSizeLimit:
+    """Bound streamed requests before JSON parsing or multipart file spooling."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send):
+        if scope["type"] != "http" or scope["method"] != "POST":
+            return await self.app(scope, receive, send)
+        limit = MAX_JSON_BYTES
+        if scope["path"] in {"/api/v1/voice/chat", "/api/v1/voice/transcribe"}:
+            limit += MAX_AUDIO_BYTES  # Multipart headers and history share the JSON allowance.
+        consumed = 0
+
+        async def bounded_receive():
+            nonlocal consumed
+            message = await receive()
+            consumed += len(message.get("body", b""))
+            if consumed > limit:
+                raise HTTPException(status_code=413, detail="Request body is too large.")
+            return message
+
+        await self.app(scope, bounded_receive, send)
+
+
 class HistoryMessage(BaseModel):
     role: Literal["user", "assistant"]
     content: constr(strip_whitespace=True, min_length=1, max_length=2000)
 
 
 class ChatRequest(BaseModel):
-    question: constr(strip_whitespace=True, min_length=1, max_length=2000)
+    question: constr(strip_whitespace=True, min_length=1, max_length=MAX_QUESTION_LENGTH)
     conversation_id: str | None = Field(default=None, max_length=128)
     history: list[HistoryMessage] = Field(default_factory=list, max_length=40)
 
@@ -123,22 +152,6 @@ def _load_campus_records() -> tuple[dict[str, dict], list[dict]]:
     )
 
 
-@lru_cache(maxsize=1)
-def _load_project_records() -> dict[str, dict]:
-    """Load project-team facts and user-supplied placement evidence."""
-    with PROJECT_INFO_DATA.open("r", encoding="utf-8") as source_file:
-        records = json.load(source_file)
-    if not isinstance(records, list) or any(
-        not isinstance(record, dict) or not record.get("id") or not record.get("content")
-        for record in records
-    ):
-        raise ValueError("Curated NeoByte project records must be a JSON array of source records.")
-    by_id = {record["id"]: record for record in records}
-    if len(by_id) != len(records):
-        raise ValueError("Curated NeoByte project record IDs must be unique.")
-    return by_id
-
-
 def _public_campus_record(record: dict) -> dict:
     hidden_fields = {
         "id", "title", "category", "data_as_of", "source", "content",
@@ -183,7 +196,7 @@ def _parse_pg_programmes(record: dict) -> list[dict[str, object]]:
 
 def _campus_journey_payload() -> dict[str, object]:
     student_records, eee_records = _load_campus_records()
-    project_records = _load_project_records()
+    project_records = load_project_records()
 
     def required(record_id: str) -> dict:
         record = student_records.get(record_id)
@@ -212,7 +225,10 @@ def _campus_journey_payload() -> dict[str, object]:
     laboratories = eee_record("eee_board_2026_laboratories")
     placements = eee_record("eee_board_2026_placements")
     project_about = project_records.get("neobyte_project_about")
-    placement_highlight = project_records.get("neobyte_eee_ti_placement_syed_sahil_n")
+    placement_highlight = next(
+        (record for record in project_records.values() if record.get("fact_type") == "placement"),
+        None,
+    )
     if project_about is None or placement_highlight is None:
         raise ValueError("Missing curated NeoByte About or placement record.")
 
@@ -269,7 +285,6 @@ def _campus_journey_payload() -> dict[str, object]:
                 "placements": placements.get("placements", {}),
                 "placement_highlight": {
                     "student_name": placement_highlight["student_name"],
-                    "usn": placement_highlight["usn"],
                     "batch": placement_highlight["batch"],
                     "company": placement_highlight["company"],
                     "selection": placement_highlight["selection"],
@@ -337,7 +352,7 @@ def _parse_form_history(raw: str) -> list[HistoryMessage]:
         if not isinstance(value, list):
             raise ValueError("history must be a list")
         return [HistoryMessage.model_validate(item) for item in value[-40:]]
-    except (json.JSONDecodeError, TypeError, ValueError) as error:
+    except (RecursionError, TypeError, ValueError) as error:
         raise HTTPException(status_code=422, detail="Conversation history is malformed.") from error
 
 
@@ -349,8 +364,9 @@ def _answer(
 ):
     request_id = uuid.uuid4().hex[:12]
     try:
-        if app.state.pipeline is None:
-            app.state.pipeline = app.state.pipeline_factory()
+        with app.state.pipeline_lock:
+            if app.state.pipeline is None:
+                app.state.pipeline = app.state.pipeline_factory()
         history_payload = _history_payload(history)
         conversation_tag = (
             hashlib.sha256(conversation_id.encode("utf-8")).hexdigest()[:12]
@@ -370,9 +386,9 @@ def _answer(
             conversation_id=conversation_id,
             request_id=request_id,
         )
-    except GroqConfigurationError as error:
-        logger.error("Chat configuration is incomplete: %s", str(error).split(".")[0])
-        raise HTTPException(status_code=503, detail=str(error)) from None
+    except GroqConfigurationError:
+        logger.error("Chat configuration is incomplete.")
+        raise HTTPException(status_code=503, detail="The assistant is not configured.") from None
     except GroqClientError as error:
         logger.error("Groq request could not be completed (%s).", type(error).__name__)
         raise HTTPException(status_code=502, detail=str(error)) from None
@@ -404,11 +420,19 @@ def create_app(
         version="1.1.0",
         description="Grounded JNNCE answers with server-side Groq speech services.",
     )
+    app.add_middleware(RequestSizeLimit)
+    # Framework validation errors can contain the entire rejected input.
+    @app.exception_handler(RequestValidationError)
+    async def invalid_input(request: Request, error: RequestValidationError):
+        return JSONResponse(status_code=422, content={"detail": "Invalid or missing request fields."})
+
     allowed_origins = [
         origin.strip().rstrip("/")
         for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
         if origin.strip()
     ]
+    if "*" in allowed_origins:
+        raise ValueError("CORS_ALLOWED_ORIGINS must list exact dashboard origins.")
     if allowed_origins:
         app.add_middleware(
             CORSMiddleware,
@@ -431,6 +455,7 @@ def create_app(
         return response
 
     app.state.pipeline = None
+    app.state.pipeline_lock = Lock()
     app.state.pipeline_factory = pipeline_factory or JNNCERAGPipeline
     app.state.transcriber = None
     app.state.transcription_factory = transcription_factory or GroqSpeechToText
@@ -446,7 +471,7 @@ def create_app(
         """Return only reviewed records needed by admissions and EEE guide views."""
         try:
             return _campus_journey_payload()
-        except (FileNotFoundError, json.JSONDecodeError, ValueError) as error:
+        except (OSError, KeyError, TypeError, ValueError) as error:
             logger.error("Campus guide data is unavailable (%s).", type(error).__name__)
             raise HTTPException(
                 status_code=503,
@@ -457,14 +482,18 @@ def create_app(
     def public_config() -> dict[str, object]:
         configured = bool(os.getenv("GROQ_API_KEY", "").strip())
         stt_model = os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo").strip()
-        tts_model = os.getenv("GROQ_TTS_MODEL", ENGLISH_MODEL).strip()
+        speech_configured = configured
+        try:
+            configured_tts_voice()
+        except GroqConfigurationError:
+            speech_configured = False
         try:
             history_limit = max(0, min(20, int(os.getenv("CHAT_HISTORY_LIMIT", "20"))))
         except ValueError:
             history_limit = 20
         return {
             "server_transcription_configured": configured and stt_model in ALLOWED_STT_MODELS,
-            "server_speech_configured": configured and tts_model in MODEL_VOICES,
+            "server_speech_configured": speech_configured,
             "browser_speech_detection_enabled": True,
             "max_audio_bytes": MAX_AUDIO_BYTES,
             "history_message_limit": history_limit,
@@ -474,8 +503,7 @@ def create_app(
     def chat(request: ChatRequest) -> ChatResponse:
         return _answer(app, request.question, request.history, request.conversation_id)
 
-    @app.post("/api/v1/voice/transcribe")
-    async def transcribe(audio: UploadFile = File(...)) -> dict[str, str]:
+    async def recognize(audio: UploadFile) -> str:
         filename, media_type, content = await _read_audio(audio)
         try:
             if app.state.transcriber is None:
@@ -483,26 +511,35 @@ def create_app(
             text = await asyncio.to_thread(
                 app.state.transcriber.transcribe, filename, content, media_type
             )
-        except GroqConfigurationError as error:
-            raise HTTPException(status_code=503, detail=str(error)) from None
+        except GroqConfigurationError:
+            raise HTTPException(status_code=503, detail="Speech recognition is not configured.") from None
         except SpeechToTextError as error:
             raise HTTPException(status_code=error.status_code, detail=str(error)) from None
         except Exception as error:
             logger.error("Unexpected transcription failure (%s).", type(error).__name__)
             raise HTTPException(status_code=502, detail="Speech recognition is temporarily unavailable.") from None
-        return {"text": text}
+        if not isinstance(text, str) or not text.strip():
+            raise HTTPException(status_code=422, detail="Speech recognition returned an empty transcript.")
+        return text.strip()
+
+    @app.post("/api/v1/voice/transcribe")
+    async def transcribe(audio: UploadFile = File(...)) -> dict[str, str]:
+        return {"text": await recognize(audio)}
+
+    async def speech_audio(text: str) -> bytes:
+        if redact_private_text(text) != text or student_names().search(text):
+            raise TTSProviderError("Use a local device voice for this reply.", 422)
+        if app.state.tts_provider is None:
+            app.state.tts_provider = app.state.tts_factory()
+        audio = await asyncio.to_thread(app.state.tts_provider.synthesize, text)
+        return validate_wav(audio)
 
     @app.post("/api/v1/voice/synthesize")
     async def synthesize(payload: SynthesisRequest = Body(...)):
         try:
-            if app.state.tts_provider is None:
-                app.state.tts_provider = app.state.tts_factory()
-            audio_bytes = await asyncio.to_thread(
-                app.state.tts_provider.synthesize, payload.text
-            )
-            audio_bytes = validate_wav(audio_bytes)
-        except GroqConfigurationError as error:
-            raise HTTPException(status_code=503, detail=str(error)) from None
+            audio_bytes = await speech_audio(payload.text)
+        except GroqConfigurationError:
+            raise HTTPException(status_code=503, detail="Speech synthesis is not configured.") from None
         except TTSProviderError as error:
             raise HTTPException(status_code=error.status_code, detail=str(error)) from None
         except Exception as error:
@@ -515,7 +552,7 @@ def create_app(
         )
 
     @app.post("/api/v1/voice/prepare")
-    async def prepare_voice_text(payload: SynthesisRequest = Body(...)):
+    def prepare_voice_text(payload: SynthesisRequest = Body(...)):
         """Return speech-only phrasing for the browser voice fallback."""
         return {"text": prepare_speech_text(payload.text, normalize_numbers=payload.normalize_numbers)}
 
@@ -526,31 +563,20 @@ def create_app(
         history: str = Form(default="[]"),
     ) -> VoiceChatResponse:
         history_items = _parse_form_history(history)
-        filename, media_type, content = await _read_audio(audio)
-        try:
-            if app.state.transcriber is None:
-                app.state.transcriber = app.state.transcription_factory()
-            transcript = await asyncio.to_thread(
-                app.state.transcriber.transcribe, filename, content, media_type
-            )
-        except GroqConfigurationError as error:
-            raise HTTPException(status_code=503, detail=str(error)) from None
-        except SpeechToTextError as error:
-            raise HTTPException(status_code=error.status_code, detail=str(error)) from None
-        if not transcript.strip():
-            raise HTTPException(status_code=422, detail="Speech recognition returned an empty transcript.")
+        transcript = await recognize(audio)
+        if len(transcript) > MAX_QUESTION_LENGTH:
+            raise HTTPException(status_code=422, detail="Please record a shorter question.")
         answer = await asyncio.to_thread(
             _answer, app, transcript, history_items, conversation_id
         )
         audio_url = None
         audio_error = None
         try:
-            if app.state.tts_provider is None:
-                app.state.tts_provider = app.state.tts_factory()
-            spoken = await asyncio.to_thread(app.state.tts_provider.synthesize, answer.answer)
-            spoken = validate_wav(spoken)
+            spoken = await speech_audio(answer.answer)
             audio_url = "data:audio/wav;base64," + base64.b64encode(spoken).decode("ascii")
-        except (GroqConfigurationError, TTSProviderError) as error:
+        except GroqConfigurationError:
+            audio_error = "Speech synthesis is not configured."
+        except TTSProviderError as error:
             audio_error = str(error)
             logger.info("Voice reply audio unavailable (%s).", type(error).__name__)
         except Exception as error:

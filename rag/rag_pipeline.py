@@ -11,6 +11,7 @@ import time
 import uuid
 from dataclasses import dataclass, replace
 from pathlib import Path
+from threading import Lock
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -944,11 +945,15 @@ class JNNCERAGPipeline:
         self.index = None
         self.metadata = None
         self.embedding_model = None
+        self._load_lock = Lock()
         self.llm_client = llm_client or GroqLLMClient()
 
     def _ensure_knowledge_base(self) -> None:
-        if self.index is None:
-            self.index, self.metadata, self.embedding_model = semantic_search.load_data()
+        with self._load_lock:
+            if self.index is None:
+                started = time.perf_counter()
+                self.index, self.metadata, self.embedding_model = semantic_search.load_data()
+                logger.debug("Knowledge base loaded elapsed_ms=%.1f", (time.perf_counter() - started) * 1000)
 
     def _generate(
         self,
