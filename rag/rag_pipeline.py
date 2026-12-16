@@ -21,7 +21,7 @@ if str(SCRAPER_DIR) not in sys.path:
 
 import semantic_search  # noqa: E402
 
-from rag.admissions_context import curated_ug_programme_records
+from rag.admissions_context import CUTOFF, curated_ug_programme_records, supports_cutoff
 from rag.conversation import (
     bounded_history as bound_conversation_history,
     contextualize_question,
@@ -265,7 +265,7 @@ def is_jnnce_information_question(
         return False
     institutional_terms = re.compile(
         r"\b(jnnce|college|campus|admission|admissions|cet|comedk|fee|fees|tuition|"
-        r"hostel|department|faculty|faculties|hod|principal|lecturer|professor|teacher|"
+        r"hostel|ragging|kcet|department|faculty|faculties|hod|principal|lecturer|professor|teacher|"
         r"placement|placements|intake|sanctioned|student strength|students in|"
         r"laboratory|laboratories|labs?|facilities|scholarship|registrar|office|"
         r"eee|cse|ece|ise|ete|aiml|rai|mba|mca|pgcet)\b"
@@ -581,12 +581,22 @@ def select_context(
 ) -> list[dict[str, Any]]:
     """Select a small, diverse, high-quality context from hybrid retrieval."""
     source_metadata = metadata or [result["data"] for result in results]
-    current_fee_records = curated_admissions_fee_records(query, source_metadata) if query else []
-    if current_fee_records:
-        return current_fee_records
-    current_ug_programme_records = curated_ug_programme_records(query, source_metadata) if query else []
-    if current_ug_programme_records:
-        return current_ug_programme_records
+    if CUTOFF.search(query):
+        # Keep the normal scoring checks, but never substitute tuition or intake
+        # tables for the requested cutoff year.
+        results = [
+            result for result in results
+            if supports_cutoff(query, str(result["data"].get("content", "")))
+        ]
+        if not results:
+            return []
+    elif query:
+        current_records = (
+            curated_admissions_fee_records(query, source_metadata)
+            or curated_ug_programme_records(query, source_metadata)
+        )
+        if current_records:
+            return current_records
     if not results:
         return []
     roster_indices = semantic_search.requested_person_record_indices(
