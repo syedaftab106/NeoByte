@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping
 
+from rag.privacy import redact_private_text
+
 
 MAX_HISTORY_MESSAGES = 20
 MAX_HISTORY_CHARACTERS = 8_000
@@ -164,7 +166,7 @@ def build_contextualization_messages(
         "role": "user",
         "content": f"Classify and rewrite this latest question only:\n{question.strip()}",
     })
-    return messages
+    return [{**item, "content": redact_private_text(item["content"])} for item in messages]
 
 
 def parse_contextualization(raw: str) -> ContextualizedQuestion | None:

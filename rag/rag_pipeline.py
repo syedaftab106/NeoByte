@@ -28,6 +28,8 @@ from rag.conversation import (
     needs_conversation_context as is_follow_up_candidate,
 )
 from rag.llm_client import Generation, GroqLLMClient
+from rag.privacy import STUDENT_ID, redact_private_text
+from rag.project_records import shared_person_names
 from rag.prompt import build_general_messages, build_messages
 
 logger = logging.getLogger(__name__)
@@ -77,7 +79,8 @@ def _source_key(url: str) -> str:
 
 def _evidence_excerpt(content: Any, query: str, limit: int = 360) -> str:
     """Return a short, verbatim-in-words passage from the selected context."""
-    text = re.sub(r"\s+", " ", str(content or "")).strip()
+    # Redact before sentence selection or truncation can split an identifier.
+    text = redact_private_text(re.sub(r"\s+", " ", str(content or "")).strip(), allow_contacts=True)
     if not text:
         return ""
 
@@ -99,7 +102,7 @@ def _evidence_excerpt(content: Any, query: str, limit: int = 360) -> str:
 
     if len(excerpt) <= limit:
         return excerpt
-    shortened = excerpt[:limit].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    shortened = excerpt[:limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:-")
     return f"{shortened}…" if shortened else f"{excerpt[:limit - 1].rstrip()}…"
 
 
@@ -478,30 +481,29 @@ def ambiguous_aftab_answer(
     question: str,
     history: list[dict[str, str]],
 ) -> str | None:
-    """Ask which Aftab is meant when the current turn/history does not resolve it."""
-    if not re.search(r"\baftab\b", question, re.IGNORECASE):
-        return None
-    if re.search(r"\bsayed\s+aftab(?:\s+ahamed)?\b", question, re.IGNORECASE):
-        return None
-
-    related_history = [
-        turn.get("content", "")
-        for turn in history
-        if re.search(r"\baftab\b", turn.get("content", ""), re.IGNORECASE)
-    ]
-    text = " ".join([question, *related_history]).casefold()
-    creator_context = bool(re.search(
-        r"\b(syed|creator|creators|created|built|project|neobyte|team|usn)\b", text
-    ))
-    faculty_context = bool(re.search(
-        r"\b(lecturer|teacher|faculty|professor|staff|department|instructor|ise)\b", text
-    ))
-    if creator_context != faculty_context:
-        return None
-    return (
-        "Do you mean Syed Aftab, a NeoByte creator, or Sayed Aftab Ahamed, "
-        "a JNNCE ISE faculty member?"
-    )
+    """Clarify a shared name unless the question or related history identifies the role."""
+    words = set(re.findall(r"\w+", question.casefold()))
+    for alias, creator, faculty in shared_person_names():
+        if alias not in words:
+            continue
+        creator_words = set(creator.casefold().split())
+        faculty_words = set(faculty.casefold().split())
+        if creator_words <= words or words & (faculty_words - creator_words):
+            continue
+        context = words.copy()
+        for turn in history:
+            previous = re.findall(r"\w+", turn.get("content", "").casefold())
+            if alias in previous:
+                context.update(previous)
+        creator_context = bool(context & (creator_words - faculty_words) or context & {
+            "creator", "creators", "created", "built", "project", "neobyte", "team", "usn",
+        })
+        faculty_context = bool(context & {
+            "lecturer", "teacher", "faculty", "professor", "staff", "department", "instructor", "ise",
+        })
+        if creator_context == faculty_context:
+            return f"Do you mean {creator}, a NeoByte creator, or {faculty}, a JNNCE ISE faculty member?"
+    return None
 
 
 def has_relevant_context(question: str, results: list[dict[str, Any]]) -> bool:
@@ -600,6 +602,10 @@ def select_context(
 
     for result in results:
         item = result["data"]
+        # Archived tables mix student names and IDs in unstructured text.
+        # Structured student records can instead be masked at generation time.
+        if not item.get("person_name") and STUDENT_ID.search(item.get("content", "")):
+            continue
         is_roster_person = item.get("id") in roster_ids
         semantic_score = result.get("semantic_score", 0.0)
         if query and not is_roster_person and not retrieval_item_matches_question(query, result):
@@ -711,18 +717,19 @@ def prioritize_project_records(
         question_text,
     ))
 
+    placed_creator = next(
+        (item for item in creator_records if placement and item.get("usn")
+         and item["usn"] == placement.get("usn")),
+        None,
+    )
     if target_creator:
-        if target_creator.get("person_name") == "Syed Sahil N" and placement:
+        if target_creator is placed_creator and placement:
             return [target_creator, placement]
         return [target_creator]
     if asks_about_ti and placement:
-        sahil = next(
-            (item for item in creator_records if item.get("person_name") == "Syed Sahil N"),
-            None,
-        )
         scoped: list[dict[str, Any]] = []
         seen_ids: set[str] = set()
-        for item in [*selected, *[record for record in (placement, sahil) if record is not None]]:
+        for item in [*selected, *[record for record in (placement, placed_creator) if record is not None]]:
             record_id = str(item.get("id") or "")
             if record_id and record_id not in seen_ids:
                 seen_ids.add(record_id)
@@ -735,11 +742,7 @@ def prioritize_project_records(
             and item.get("fact_type") == "placements"
             and item.get("department") == "EEE"
         ]
-        sahil = next(
-            (item for item in creator_records if item.get("person_name") == "Syed Sahil N"),
-            None,
-        )
-        return [*department_placements, placement, *([sahil] if sahil else [])]
+        return [*department_placements, placement, *([placed_creator] if placed_creator else [])]
     if asks_creator_list and roster:
         return [roster]
     if (asks_project_guide or asks_creator_group_details) and roster:

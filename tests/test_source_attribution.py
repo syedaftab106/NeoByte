@@ -46,6 +46,13 @@ class SourceAttributionTests(unittest.TestCase):
         self.assertEqual(len(details), 1)
         self.assertEqual(details[0]["title"], "Undergraduate Programme")
 
+    def test_evidence_cannot_return_a_student_identifier_or_break_the_excerpt_limit(self):
+        for content in ("USN 4ZZ99CS001", "x" * 360 + " more detail"):
+            chunk = {"title": "Local", "source_type": "user_supplied_project_record", "content": content}
+            detail = source_details_for_chunks([chunk], [chunk])[0]
+            self.assertNotIn("4ZZ99CS001", detail["excerpt"])
+            self.assertLessEqual(len(detail["excerpt"]), 360)
+
 
 if __name__ == "__main__":
     unittest.main()
