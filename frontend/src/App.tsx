@@ -468,6 +468,9 @@ export default function App() {
 
   useEffect(() => {
     if (!mobileNav) return;
+    const mobile = window.matchMedia("(max-width: 680px)");
+    const closeOnDesktop = () => { if (!mobile.matches) setMobileNav(false); };
+    mobile.addEventListener("change", closeOnDesktop);
     window.requestAnimationFrame(() => mobileCloseButtonRef.current?.focus());
     function handleMenuKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
@@ -477,6 +480,7 @@ export default function App() {
     }
     window.addEventListener("keydown", handleMenuKeyDown);
     return () => {
+      mobile.removeEventListener("change", closeOnDesktop);
       window.removeEventListener("keydown", handleMenuKeyDown);
       mobileMenuButtonRef.current?.focus();
     };
@@ -1245,7 +1249,8 @@ export default function App() {
         </div>
       </aside>}
 
-      <main className={`main-panel ${activeView === "start" && emptyState && !kioskMode ? "home-view" : ""} ${activeView === "about" && !kioskMode ? "utility-view" : ""}`}>
+      <main inert={mobileNav || kioskWarning} aria-hidden={mobileNav || kioskWarning || undefined}
+        className={`main-panel ${activeView === "start" && emptyState && !kioskMode ? "home-view" : ""} ${activeView === "about" && !kioskMode ? "utility-view" : ""}`}>
         <header className="topbar">
           {!kioskMode && <button ref={mobileMenuButtonRef} className="icon-button nav-toggle" aria-label="Open navigation" aria-expanded={mobileNav} onClick={() => setMobileNav(true)}><Icon name="menu" /></button>}
           {kioskMode && <NeoByteLogo buttonRef={homeBrandRef} variant="responsive" className="topbar-brand" label="NeoByte AI — Home" onClick={() => navigateToView("start")} />}
@@ -1280,7 +1285,7 @@ export default function App() {
                   : <DepartmentExplorer data={journeyData.eee} onAsk={askFromJourney} onBack={() => navigateToView("start")} />
                   : null
           ) : (
-            <div className="message-column">
+            <div className="message-column" role="log" aria-label="Chat messages">
               {messages.map((message, index) => {
                 const messageSpeech = speechFeedback?.messageId === message.id ? speechFeedback : null;
                 const speechActive = playingId === message.id;
