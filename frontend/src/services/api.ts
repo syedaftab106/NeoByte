@@ -1,8 +1,9 @@
-import type { CampusJourneyData, ChatReply, HistoryMessage, VoiceChatReply } from "../types";
+import type { CampusJourneyData, ChatReply, HistoryMessage, SourceReference, VoiceChatReply } from "../types";
 import { isValidWav } from "./audio";
 
 const API_ROOT = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
 const HISTORY_LIMIT = 20;
+const HISTORY_MESSAGE_LIMIT = 2000; // api.main.HistoryMessage counts Unicode code points.
 
 export class ApiError extends Error {
   constructor(message: string, readonly status?: number) {
@@ -41,7 +42,11 @@ export function boundHistory(history: HistoryMessage[]): HistoryMessage[] {
   return history.filter((item) =>
     (item.role === "user" || item.role === "assistant") &&
     typeof item.content === "string" && item.content.trim().length > 0,
-  ).slice(-HISTORY_LIMIT);
+  ).slice(-HISTORY_LIMIT).map(({ role, content }) => ({
+    role,
+    content: content.length > HISTORY_MESSAGE_LIMIT
+      ? Array.from(content.trim()).slice(0, HISTORY_MESSAGE_LIMIT).join("") : content,
+  }));
 }
 
 export async function getCampusJourneys(signal?: AbortSignal): Promise<CampusJourneyData> {
@@ -90,6 +95,27 @@ export function friendlySourceLabel(source: string): string {
   return "JNNCE source";
 }
 
+/** Both API replies and older saved chats can contain source URLs. */
+export function evidenceSources(details?: SourceReference[], sources?: string[]): SourceReference[] {
+  const references: SourceReference[] = Array.isArray(details) && details.length
+    ? details
+    : (Array.isArray(sources) ? sources : []).map((url) => ({
+      url, title: friendlySourceLabel(url), domain: "", status: "available",
+    }));
+  return references.flatMap((reference) => {
+    if (!reference || typeof reference.title !== "string") return [];
+    if (reference.url === null) return reference.source_label ? [reference] : [];
+    try {
+      const url = new URL(reference.url);
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password
+        || !/^(?:www\.)?jnnce\.ac\.in$/.test(url.hostname)) return [];
+      return [{ ...reference, domain: url.hostname }];
+    } catch {
+      return [];
+    }
+  });
+}
+
 export async function chat(
   question: string,
   conversationId: string,
@@ -108,7 +134,11 @@ export async function chat(
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ApiError("Could not reach the assistant backend. Check that it is running.");
   }
-  return await (await expectOk(response)).json() as ChatReply;
+  const reply = await (await expectOk(response)).json() as ChatReply;
+  if (typeof reply?.answer !== "string" || !reply.answer.trim() || !Array.isArray(reply.sources)) {
+    throw new ApiError("The assistant returned an incomplete reply. Please retry.");
+  }
+  return reply;
 }
 
 function audioFile(blob: Blob): File {

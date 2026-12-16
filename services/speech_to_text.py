@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_STT_MODEL = "whisper-large-v3-turbo"
 ALLOWED_STT_MODELS = {"whisper-large-v3-turbo", "whisper-large-v3"}
 INSTITUTIONAL_TRANSCRIPTION_PROMPT = (
-    "JNNCE, Jawaharlal Nehru New College of Engineering, Shivamogga, Karnataka. "
+    "JNNCE, Jawaharlal Nehru National College of Engineering, Shivamogga, Karnataka. "
     "Campus terms include CET, COMEDK, B.E., EEE, ECE, CSE, ISE, AIML, RAI, VTU, and HOD."
 )
 

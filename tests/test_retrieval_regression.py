@@ -3,12 +3,14 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scraper"))
 
 import semantic_search  # noqa: E402
-from rag.rag_pipeline import select_context, source_details_for_chunks  # noqa: E402
+from rag.llm_client import Generation  # noqa: E402
+from rag.rag_pipeline import JNNCERAGPipeline, select_context, source_details_for_chunks  # noqa: E402
 
 
 CASES = [
@@ -36,6 +38,39 @@ class RetrievalRegressionTests(unittest.TestCase):
         if get_dimension is None:
             get_dimension = self.model.get_sentence_embedding_dimension
         self.assertEqual(self.index.d, get_dimension())
+
+    def test_unpublished_cutoffs_never_use_rank_holders_or_intake_as_evidence(self):
+        llm = Mock()
+        pipeline = JNNCERAGPipeline(llm_client=llm)
+        pipeline.index, pipeline.metadata, pipeline.embedding_model = self.index, self.metadata, self.model
+        for question in (
+            "What is the official EEE cutoff for 2027?",
+            "What is the exact EEE cutoff rank for JNNCE's 2028 admission cycle?",
+        ):
+            reply = pipeline.answer(question)
+            self.assertIn("couldn’t find a reliable answer", reply.answer)
+            self.assertFalse(reply.source_details)
+            self.assertFalse(reply.selected_chunks)
+        llm.generate.assert_not_called()
+
+    def test_route_student_support_and_department_intake_to_matching_records(self):
+        llm = Mock()
+        llm.generate.return_value = Generation("Mock answer", 0)
+        pipeline = JNNCERAGPipeline(llm_client=llm)
+        pipeline.index, pipeline.metadata, pipeline.embedding_model = self.index, self.metadata, self.model
+        for question, expected in (
+            ("How can a student report ragging or get help?", "student_parent_anti_ragging"),
+            ("What is the intake of CSE?", "student_parent_2026_ug_programmes"),
+            ("Is there a hostel at JNNCE?", "student_parent_hostel"),
+        ):
+            reply = pipeline.answer(question)
+            self.assertEqual(reply.selected_chunks[0]["id"], expected)
+            self.assertTrue(reply.source_details)
+        with patch.object(semantic_search, "build_department_catalog", wraps=semantic_search.build_department_catalog) as catalog:
+            hits = semantic_search.search("Tell me about CSE intake", self.index, self.metadata, self.model)
+            self.assertTrue(hits)
+            self.assertFalse(any(row["data"].get("department") == "EEE" for row in hits))
+            catalog.assert_called_once()
 
     def test_curated_eee_board_records_are_loaded_without_rewriting_source_artifacts(self):
         ids = {item.get("id") for item in self.metadata}

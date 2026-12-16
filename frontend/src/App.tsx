@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { domAnimation, LazyMotion, MotionConfig } from "motion/react";
-import { ApiError, boundHistory, chat, friendlySourceLabel, getCampusJourneys, prepareVoiceText, synthesize, transcribe } from "./services/api";
+import { ApiError, boundHistory, chat, evidenceSources, getCampusJourneys, prepareVoiceText, synthesize, transcribe } from "./services/api";
 import {
   browserLanguageForText,
   browserVoiceKey,
@@ -113,7 +113,8 @@ function nextStepForEvidence(sources: SourceReference[], question: string, answe
 }
 
 export default function App() {
-  const initial = useMemo(() => readSavedState(localStorage, DEFAULT_PREFERENCES), []);
+  const initial = useMemo(() => readSavedState({ getItem: (key) => localStorage.getItem(key) }, DEFAULT_PREFERENCES), []);
+  const [storageError, setStorageError] = useState(Boolean(initial.readOnly));
   const [conversations, setConversations] = useState(initial.conversations);
   const [preferences, setPreferences] = useState(initial.preferences);
   const [currentId, setCurrentId] = useState(initial.conversations[0]?.id ?? "");
@@ -153,8 +154,6 @@ export default function App() {
   const [kioskNotice, setKioskNotice] = useState("");
   const kioskSnapshotRef = useRef<{ currentId: string; activeView: AppView; preferences: Preferences } | null>(null);
   const kioskConversationIdRef = useRef("");
-  const kioskModeRef = useRef(false);
-  const discardedKioskConversationIdsRef = useRef(new Set<string>());
   const kioskResetRef = useRef<() => void>(() => undefined);
   const kioskContinueRef = useRef<HTMLButtonElement>(null);
   const kioskHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -163,6 +162,7 @@ export default function App() {
   const sidebarBrandRef = useRef<HTMLButtonElement>(null);
   const wakeLockRef = useRef<KioskWakeLockSentinel | null>(null);
   const recordingRef = useRef<RecorderSession | null>(null);
+  const microphoneRequestRef = useRef<AbortController | null>(null);
   const pendingQuestionsRef = useRef<string[]>([]);
   const restoreComposerFocusRef = useRef(false);
   const shouldAutoScrollRef = useRef(true);
@@ -207,8 +207,14 @@ export default function App() {
   }, [activeView, journeyData, journeyReload]);
 
   useEffect(() => {
-    if (!kioskMode) saveState(localStorage, conversations, preferences);
-  }, [conversations, preferences, kioskMode]);
+    if (kioskMode || initial.readOnly) return;
+    try {
+      saveState(localStorage, conversations, preferences);
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }, [conversations, preferences, kioskMode, initial.readOnly]);
 
   useEffect(() => {
     try { localStorage.setItem("neobyte.sidebar-collapsed", String(sidebarCollapsed)); }
@@ -268,7 +274,8 @@ export default function App() {
   }, [kioskMode]);
 
   useEffect(() => {
-    if (!kioskMode || busy || recording || playingId || kioskWarning) return;
+    // Only user activity extends a public session. Network and audio may stall.
+    if (!kioskMode || kioskWarning) return;
     const events: Array<"pointerdown" | "keydown" | "touchstart" | "wheel" | "scroll"> = ["pointerdown", "keydown", "touchstart", "wheel", "scroll"];
     let timer = window.setTimeout(() => setKioskWarning(true), KIOSK_IDLE_MS);
     const resetIdleTimer = () => {
@@ -280,7 +287,7 @@ export default function App() {
       window.clearTimeout(timer);
       for (const event of events) window.removeEventListener(event, resetIdleTimer);
     };
-  }, [kioskMode, busy, recording, playingId, kioskWarning]);
+  }, [kioskMode, kioskWarning]);
 
   useEffect(() => {
     if (!kioskMode || !recording) return;
@@ -461,6 +468,9 @@ export default function App() {
 
   useEffect(() => {
     if (!mobileNav) return;
+    const mobile = window.matchMedia("(max-width: 680px)");
+    const closeOnDesktop = () => { if (!mobile.matches) setMobileNav(false); };
+    mobile.addEventListener("change", closeOnDesktop);
     window.requestAnimationFrame(() => mobileCloseButtonRef.current?.focus());
     function handleMenuKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
@@ -470,6 +480,7 @@ export default function App() {
     }
     window.addEventListener("keydown", handleMenuKeyDown);
     return () => {
+      mobile.removeEventListener("change", closeOnDesktop);
       window.removeEventListener("keydown", handleMenuKeyDown);
       mobileMenuButtonRef.current?.focus();
     };
@@ -477,13 +488,15 @@ export default function App() {
 
   useEffect(() => {
     if (!("speechSynthesis" in window)) return;
-    const updateVoices = () => setVoices(window.speechSynthesis.getVoices());
+    const updateVoices = () => setVoices(window.speechSynthesis.getVoices().filter((voice) => voice.localService));
     updateVoices();
     window.speechSynthesis.addEventListener("voiceschanged", updateVoices);
     return () => window.speechSynthesis.removeEventListener("voiceschanged", updateVoices);
   }, []);
 
   useEffect(() => () => {
+    abortRef.current?.abort();
+    microphoneRequestRef.current?.abort();
     recordingRef.current?.cancel();
     speechAbortRef.current?.abort();
     audioPlaybackRef.current.stop();
@@ -522,18 +535,8 @@ export default function App() {
 
   function appendMessages(conversationId: string, additions: Message[]) {
     setConversations((previous) => {
-      if (discardedKioskConversationIdsRef.current.has(conversationId)
-        || (kioskModeRef.current && kioskConversationIdRef.current !== conversationId)) return previous;
-      const found = previous.some((conversation) => conversation.id === conversationId);
-      if (!found) {
-        const created: Conversation = {
-          id: conversationId,
-          title: additions.find((message) => message.role === "user")?.content.slice(0, 52) || "New conversation",
-          updatedAt: Date.now(),
-          messages: additions,
-        };
-        return [created, ...previous].slice(0, 30);
-      }
+      // Only ensureConversation creates chats. A late reply cannot recreate one.
+      if (!previous.some((conversation) => conversation.id === conversationId)) return previous;
       return previous.map((conversation) => conversation.id === conversationId
         ? {
           ...conversation,
@@ -547,8 +550,16 @@ export default function App() {
     });
   }
 
-  function historyFor(conversation: Conversation): HistoryMessage[] {
-    return boundHistory(conversation.messages.map(({ role, content }) => ({ role, content })));
+  function historyFor(conversation: Conversation, end = conversation.messages.length): HistoryMessage[] {
+    const history: HistoryMessage[] = [];
+    for (let index = 1; index < end; index++) {
+      const question = conversation.messages[index - 1];
+      const reply = conversation.messages[index];
+      if (question.role === "user" && reply.role === "assistant" && !reply.error) {
+        history.push({ role: "user", content: question.content }, { role: "assistant", content: reply.content });
+      }
+    }
+    return boundHistory(history);
   }
 
   function stopPlayback() {
@@ -629,15 +640,15 @@ export default function App() {
       ? `Server speech did not work (${serverError}); using a matching browser voice because fallback is enabled.`
       : "Using browser speech because server speech is switched off.";
     report("loading", { mode: "browser", note: browserNotice });
+    const browserController = new AbortController();
+    speechAbortRef.current = browserController;
     let spokenText = cleanSpeechTextLocally(text);
     try {
-      spokenText = await prepareVoiceText(text, language === "en-US");
+      spokenText = await prepareVoiceText(text, language === "en-US", browserController.signal);
     } catch {
       // The explicit browser fallback remains available when the backend is offline.
     }
     if (!isCurrentRequest()) return;
-    const browserController = new AbortController();
-    speechAbortRef.current = browserController;
     let browserResult: Awaited<ReturnType<typeof speakInBrowser>>;
     try {
       browserResult = await speakInBrowser(
@@ -664,9 +675,17 @@ export default function App() {
     report("playing", { mode: "browser", note: `${browserNotice} Voice: ${browserResult.voiceName}.` });
   }
 
+  function finishRequest(controller: AbortController) {
+    // An aborted request may finish after the next chat has already started.
+    if (abortRef.current !== controller) return;
+    abortRef.current = null;
+    setBusy(false);
+    setStage("");
+  }
+
   async function sendQuestion(question = input, existingUserMessage?: Message, clearComposer = true) {
     const trimmed = question.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed || busy || recording) return;
     setActiveView("chat");
     restoreComposerFocusRef.current = true;
     const conversation = ensureConversation(trimmed);
@@ -684,6 +703,7 @@ export default function App() {
     abortRef.current = controller;
     try {
       const result = await chat(trimmed, conversation.id, oldHistory, controller.signal);
+      if (controller.signal.aborted) return;
       const reply: Message = {
         id: id(), role: "assistant", content: result.answer,
         sources: result.sources, sourceDetails: result.source_details, createdAt: Date.now(),
@@ -691,7 +711,7 @@ export default function App() {
       appendMessages(conversation.id, [reply]);
       if (preferences.autoPlay) void playAnswer(reply.content, reply.id);
     } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
+      if (controller.signal.aborted) return;
       const failure: Message = {
         id: id(), role: "assistant",
         content: error instanceof ApiError ? error.message : "The assistant could not complete this request.",
@@ -699,9 +719,7 @@ export default function App() {
       };
       appendMessages(conversation.id, [failure]);
     } finally {
-      abortRef.current = null;
-      setBusy(false);
-      setStage("");
+      finishRequest(controller);
     }
   }
 
@@ -720,16 +738,13 @@ export default function App() {
 
   async function regenerate(messageIndex: number) {
     const previousUser = [...messages.slice(0, messageIndex)].reverse().find((message) => message.role === "user");
-    if (!previousUser || busy) return;
-    setConversations((items) => items.map((conversation) => conversation.id === currentId
-      ? { ...conversation, messages: conversation.messages.slice(0, messageIndex) }
-      : conversation));
+    if (!previousUser || busy || recording) return;
     const selected = current;
     if (!selected) return;
     restoreComposerFocusRef.current = true;
-    const history = boundHistory(selected.messages.slice(0, messageIndex)
-      .filter((message) => message.id !== previousUser.id)
-      .map(({ role, content }) => ({ role, content })));
+    const history = historyFor(selected, messageIndex);
+    stopPlayback();
+    setRecordError("");
     setBusy(true);
     window.requestAnimationFrame(() => textAreaRef.current?.focus({ preventScroll: true }));
     setStage("Neo is thinking…");
@@ -737,85 +752,107 @@ export default function App() {
     abortRef.current = controller;
     try {
       const result = await chat(previousUser.content, selected.id, history, controller.signal);
+      if (controller.signal.aborted) return;
       const reply: Message = { id: id(), role: "assistant", content: result.answer, sources: result.sources, sourceDetails: result.source_details, createdAt: Date.now() };
-      appendMessages(selected.id, [reply]);
+      // Replace only the requested answer, and only after a successful retry.
+      setConversations((items) => items.map((conversation) => conversation.id === selected.id
+        ? { ...conversation, messages: conversation.messages.map((message, index) => index === messageIndex ? reply : message) }
+        : conversation));
       if (preferences.autoPlay) void playAnswer(reply.content, reply.id);
     } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      appendMessages(selected.id, [{
-        id: id(), role: "assistant", content: error instanceof ApiError ? error.message : "The assistant could not complete this request.", createdAt: Date.now(), error: true,
-      }]);
+      if (!controller.signal.aborted) setRecordError(error instanceof ApiError ? error.message : "The assistant could not retry this request.");
     } finally {
-      abortRef.current = null;
-      setBusy(false);
-      setStage("");
+      finishRequest(controller);
     }
   }
 
   async function toggleRecording() {
     setRecordError("");
+    if (microphoneRequestRef.current) {
+      cancelRecording();
+      return;
+    }
     if (recordingRef.current) {
       const active = recordingRef.current;
       recordingRef.current = null;
       setRecording(false);
       setStage("Transcribing your recording…");
       setBusy(true);
-      let controller = new AbortController();
+      const controller = new AbortController();
       abortRef.current = controller;
       try {
         const clip = await active.stop();
+        if (controller.signal.aborted) return;
+        const transcript = await transcribe(clip, controller.signal);
+        if (controller.signal.aborted) return;
         if (!preferences.voiceConversation) {
-          const transcript = await transcribe(clip, controller.signal);
           setInput(transcript);
-          setStage("");
-          setBusy(false);
           textAreaRef.current?.focus();
           return;
         }
-        const conversation = ensureConversation("Voice conversation");
+        setActiveView("chat");
+        const conversation = ensureConversation(transcript);
         const oldHistory = historyFor(conversation);
-        setStage("Transcribing your recording…");
-        const transcript = await transcribe(clip, controller.signal);
-        controller = new AbortController();
-        abortRef.current = controller;
         const userMessage: Message = {
           id: id(), role: "user", content: transcript, transcript, createdAt: Date.now(),
         };
         appendMessages(conversation.id, [userMessage]);
         setStage("Neo is thinking…");
         const result = await chat(transcript, conversation.id, oldHistory, controller.signal);
-        abortRef.current = null;
+        if (controller.signal.aborted) return;
         const reply: Message = { id: id(), role: "assistant", content: result.answer, sources: result.sources, sourceDetails: result.source_details, createdAt: Date.now() };
         appendMessages(conversation.id, [reply]);
         setStage("Speaking the answer…");
         await playAnswer(reply.content, reply.id);
       } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") return;
+        if (controller.signal.aborted) return;
         setRecordError(error instanceof ApiError || error instanceof Error ? error.message : "Voice input failed. Please try again.");
       } finally {
-        abortRef.current = null;
-        setBusy(false);
-        setStage("");
+        finishRequest(controller);
       }
       return;
     }
     if (busy) return;
+    stopPlayback();
+    const controller = new AbortController();
+    microphoneRequestRef.current = controller;
+    setRecording(true);
+    setStage("Waiting for microphone permission…");
     try {
-      recordingRef.current = await startRecording();
-      setRecording(true);
+      const session = await startRecording(controller.signal);
+      if (controller.signal.aborted) return session.cancel();
+      recordingRef.current = session;
       setStage("Listening… press the microphone again to finish");
     } catch (error) {
+      if (controller.signal.aborted) return;
+      setRecording(false);
       setRecordError(error instanceof Error ? error.message : "Microphone could not be started.");
       setStage("");
+    } finally {
+      if (microphoneRequestRef.current === controller) microphoneRequestRef.current = null;
     }
   }
 
   function cancelRecording() {
+    microphoneRequestRef.current?.abort();
+    microphoneRequestRef.current = null;
     recordingRef.current?.cancel();
     recordingRef.current = null;
     setRecording(false);
     setStage("");
     setRecordError("");
+  }
+
+  function leaveConversation() {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    pendingQuestionsRef.current = [];
+    restoreComposerFocusRef.current = false;
+    cancelRecording();
+    stopPlayback();
+    setSpeechFeedback(null);
+    setBusy(false);
+    setInput("");
   }
 
   function submitCurrentInput() {
@@ -836,24 +873,22 @@ export default function App() {
   }
 
   function inputKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       submitCurrentInput();
     }
   }
 
   function newConversation() {
-    if (recordingRef.current) cancelRecording();
-    stopPlayback();
-    const created: Conversation = { id: id(), title: "New conversation", updatedAt: Date.now(), messages: [] };
-    setConversations((previous) => [created, ...previous].slice(0, 30));
-    setCurrentId(created.id);
-    setInput("");
+    leaveConversation();
+    // Allocate a history slot only when the first question is actually sent.
+    setCurrentId("");
     setActiveView("start");
     setMobileNav(false);
   }
 
   function navigateToView(view: AppView) {
+    if (recording) cancelRecording();
     stopPlayback();
     setActiveView(view);
     setMobileNav(false);
@@ -900,9 +935,7 @@ export default function App() {
 
   function enterKioskMode() {
     if (busy || recording || kioskMode) return;
-    stopPlayback();
-    setSpeechFeedback(null);
-    kioskModeRef.current = true;
+    leaveConversation();
     kioskSnapshotRef.current = { currentId, activeView, preferences: { ...preferences } };
     kioskReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const session: Conversation = { id: id(), title: "Temporary kiosk session", updatedAt: Date.now(), messages: [] };
@@ -915,9 +948,6 @@ export default function App() {
     setKioskPlan({ ...EMPTY_KIOSK_ADMISSIONS_PLAN, saved: {} });
     setKioskWarning(false);
     setKioskNotice("");
-    setInput("");
-    setStage("");
-    setRecordError("");
     setKioskWakeLock(false);
     setKioskFullscreen(false);
     setShowSettings(false);
@@ -937,42 +967,25 @@ export default function App() {
 
   function resetKioskSession() {
     const previousId = kioskConversationIdRef.current;
-    if (previousId) discardedKioskConversationIdsRef.current.add(previousId);
+    leaveConversation();
     const session: Conversation = { id: id(), title: "Temporary kiosk session", updatedAt: Date.now(), messages: [] };
     kioskConversationIdRef.current = session.id;
-    pendingQuestionsRef.current = [];
     setConversations((previous) => [session, ...previous.filter((conversation) => conversation.id !== previousId)]);
     setCurrentId(session.id);
     setActiveView("start");
     setPreferences((previous) => ({ ...previous, voiceConversation: false, autoPlay: false, ttsEnabled: true, browserFallback: true, browserVoice: "", speechRate: 0.95, audience: "" }));
     setKioskAudience("");
     setKioskPlan({ ...EMPTY_KIOSK_ADMISSIONS_PLAN, saved: {} });
-    setInput("");
     setKioskWarning(false);
-    setStage("");
-    setRecordError("");
-    stopPlayback();
-    setSpeechFeedback(null);
     window.requestAnimationFrame(() => kioskHeadingRef.current?.focus());
   }
   kioskResetRef.current = resetKioskSession;
 
   function exitKioskMode() {
     const temporaryId = kioskConversationIdRef.current;
-    if (temporaryId) discardedKioskConversationIdsRef.current.add(temporaryId);
     const snapshot = kioskSnapshotRef.current;
-    if (recordingRef.current) cancelRecording();
-    abortRef.current?.abort();
-    abortRef.current = null;
-    pendingQuestionsRef.current = [];
-    stopPlayback();
-    setBusy(false);
-    setStage("");
-    setRecordError("");
-    setSpeechFeedback(null);
-    setInput("");
+    leaveConversation();
     setKioskWarning(false);
-    kioskModeRef.current = false;
     setKioskMode(false);
     setKioskAudience("");
     setKioskPlan({ ...EMPTY_KIOSK_ADMISSIONS_PLAN, saved: {} });
@@ -1010,14 +1023,7 @@ export default function App() {
     const remaining = deleteConversationFromHistory(conversations, conversationId);
     const selection = conversationAfterDeletion(currentId, conversationId, remaining);
     if (selection.deletedCurrent) {
-      abortRef.current?.abort();
-      abortRef.current = null;
-      pendingQuestionsRef.current = [];
-      cancelRecording();
-      stopPlayback();
-      setBusy(false);
-      setStage("");
-      setInput("");
+      leaveConversation();
       setCurrentId(selection.currentId);
       setActiveView(selection.activeView ?? "start");
     }
@@ -1093,9 +1099,11 @@ export default function App() {
   }
 
   function clearAll() {
-    stopPlayback();
+    if (!window.confirm("Clear all conversations from this browser? This cannot be undone.")) return;
+    leaveConversation();
     setConversations([]);
     setCurrentId("");
+    setActiveView("start");
     setShowSettings(false);
   }
 
@@ -1147,7 +1155,13 @@ export default function App() {
               aria-current={conversation.id === currentId && activeView === "chat" ? "page" : undefined}
               className="conversation-item"
               title={conversationTitle}
-              onClick={() => { stopPlayback(); setOpenConversationMenuId(""); setCurrentId(conversation.id); setActiveView("chat"); setMobileNav(false); }}
+              onClick={() => {
+                if (conversation.id !== currentId) leaveConversation();
+                setOpenConversationMenuId("");
+                setCurrentId(conversation.id);
+                setActiveView("chat");
+                setMobileNav(false);
+              }}
             >
               <span className="conversation-dot" />
               <span className="conversation-title">{conversationTitle}</span>
@@ -1238,7 +1252,8 @@ export default function App() {
         </div>
       </aside>}
 
-      <main className={`main-panel ${activeView === "start" && emptyState && !kioskMode ? "home-view" : ""} ${activeView === "about" && !kioskMode ? "utility-view" : ""}`}>
+      <main inert={mobileNav || kioskWarning} aria-hidden={mobileNav || kioskWarning || undefined}
+        className={`main-panel ${activeView === "start" && emptyState && !kioskMode ? "home-view" : ""} ${activeView === "about" && !kioskMode ? "utility-view" : ""}`}>
         <header className="topbar">
           {!kioskMode && <button ref={mobileMenuButtonRef} className="icon-button nav-toggle" aria-label="Open navigation" aria-expanded={mobileNav} onClick={() => setMobileNav(true)}><Icon name="menu" /></button>}
           {kioskMode && <NeoByteLogo buttonRef={homeBrandRef} variant="responsive" className="topbar-brand" label="NeoByte AI — Home" onClick={() => navigateToView("start")} />}
@@ -1273,13 +1288,11 @@ export default function App() {
                   : <DepartmentExplorer data={journeyData.eee} onAsk={askFromJourney} onBack={() => navigateToView("start")} />
                   : null
           ) : (
-            <div className="message-column">
+            <div className="message-column" role="log" aria-label="Chat messages">
               {messages.map((message, index) => {
                 const messageSpeech = speechFeedback?.messageId === message.id ? speechFeedback : null;
                 const speechActive = playingId === message.id;
-                const sourceDetails: SourceReference[] = message.sourceDetails?.length
-                  ? message.sourceDetails
-                  : (message.sources ?? []).map((url) => ({ url, title: friendlySourceLabel(url), domain: new URL(url, window.location.href).hostname, status: "available" }));
+                const sourceDetails = evidenceSources(message.sourceDetails, message.sources);
                 const precedingUserQuestion = messages.slice(0, index).reverse().find((prior) => prior.role === "user")?.content ?? "";
                 const nextStep = message.role === "assistant" && !message.error ? nextStepForEvidence(sourceDetails, precedingUserQuestion, message.content) : null;
                 return <article key={message.id} className={`message message-${message.role} ${message.error ? "message-error" : ""}`}>
@@ -1317,13 +1330,14 @@ export default function App() {
                   {message.role === "user" && <div className="user-avatar" aria-hidden="true">You</div>}
                 </article>;
               })}
-              {busy && <div className="activity-row" role="status" aria-live="polite"><span className="activity-pulse" aria-hidden="true"><i /><i /><i /></span><span>{stage || "Neo is thinking…"}</span><button onClick={() => { if (abortRef.current) abortRef.current.abort(); else { stopPlayback(); setBusy(false); setStage(""); } }} className="stop-generation">Stop</button></div>}
+              {busy && <div className="activity-row" role="status" aria-live="polite"><span className="activity-pulse" aria-hidden="true"><i /><i /><i /></span><span>{stage || "Neo is thinking…"}</span><button onClick={() => { abortRef.current?.abort(); stopPlayback(); }} className="stop-generation">Stop</button></div>}
             </div>
           )}
           {showLatestButton && activeView === "chat" && !emptyState && <button type="button" className="jump-latest" onClick={scrollToLatest}>Jump to latest <span aria-hidden="true">↓</span></button>}
         </section>
 
         {activeView !== "about" && <footer className={`composer-wrap ${activeView === "start" && emptyState ? "composer-home" : ""}`}>
+          {storageError && !kioskMode && <div className="status-line status-error" role="alert">Chat and preference changes are not saved. Check browser storage before reloading.</div>}
           {(recordError || stage) && <div className={`status-line ${recordError && !stage ? "status-error" : ""}`} role="status"><span className="status-indicator" />{stage || recordError}</div>}
           <form className="composer" onSubmit={submit}>
               <textarea
@@ -1398,7 +1412,7 @@ export default function App() {
                 {voices.length ? <label className="field-label">Voice<select value={preferences.browserVoice} onChange={(event) => setPreference("browserVoice", event.target.value)}><option value="">Choose a matching language automatically</option>{voices.map((voice) => <option key={browserVoiceKey(voice)} value={browserVoiceKey(voice)}>{voice.name} · {voice.lang}</option>)}</select></label> : <p className="settings-note">No browser voices are currently available. Server Orpheus speech supports English and Saudi Arabic.</p>}
                 <label className="field-label speech-rate">Speech speed <span>{preferences.speechRate.toFixed(1)}×</span><input type="range" min="0.75" max="1.25" step="0.05" value={preferences.speechRate} onChange={(event) => setPreference("speechRate", Number(event.target.value))} /></label>
               </section>
-              <p className="settings-note settings-content-note">NeoByte selects a voice that matches the response language when available.</p>
+              <p className="settings-note settings-content-note">Browser fallback uses only voices the browser identifies as local to this device.</p>
             </>}
             {settingsTab === "conversation" && <section className="settings-section">
               <div className="settings-section-heading"><div><h3>Conversation</h3><p>Choose how you interact with NeoByte.</p></div></div>
@@ -1411,7 +1425,7 @@ export default function App() {
               <button className="text-action danger" onClick={clearAll} disabled={!conversations.length}>Clear all conversations in this browser</button>
               <p className="settings-note">Conversation history is stored in this browser only. It does not contain backend credentials.</p>
             </section>}
-            <footer className="settings-footer">NeoByte · Preferences are saved on this device</footer>
+            <footer className="settings-footer">{storageError ? "Chat and preference changes are not saved." : "NeoByte · Preferences are saved on this device"}</footer>
           </div>
         </section>
       </div>}

@@ -108,10 +108,15 @@ def _year_words(year: int) -> str:
     return _number_words(year)
 
 
-def _placeholder(value: str, replacements: dict[str, str]) -> str:
-    token = f"\uE000{'x' * (len(replacements) + 1)}\uE001"
+# Reserve one private-use character per protected phrase. There are more
+# available code points than characters in a full speech request.
+_PLACEHOLDER_START = 0xF0000
+
+
+def _placeholder(value: str, replacements: dict[int, str]) -> str:
+    token = _PLACEHOLDER_START + len(replacements)
     replacements[token] = value
-    return token
+    return chr(token)
 
 
 def _remove_emojis(text: str) -> str:
@@ -216,9 +221,24 @@ def _spoken_date(day: int, month: int, year: int) -> str:
     return f"the {_ORDINALS[day]} of {_MONTHS[month]}, {_year_words(year)}"
 
 
+def _spoken_domain(domain: str) -> str:
+    def speak(char: str) -> str:
+        if char.isdecimal():
+            return _SMALL[int(char)]
+        if char == "-":
+            return "dash"
+        return _LETTER_NAMES.get(char.upper(), char)
+    return " dot ".join(" ".join(map(speak, label)) for label in domain.split(".") if label)
+
+
 def _spoken_url(raw_url: str) -> str:
-    parts = urlsplit(raw_url if "://" in raw_url else "https://" + raw_url)
-    host = " dot ".join(" ".join(_LETTER_NAMES.get(char.upper(), char) if char.isalpha() else _SMALL[int(char)] for char in label) for label in parts.netloc.split(".") if label)
+    try:
+        parts = urlsplit(raw_url if "://" in raw_url else "https://" + raw_url)
+        host = _spoken_domain(parts.hostname or "")
+        if parts.port is not None:
+            host += " port " + _identifier_words(str(parts.port))
+    except ValueError:
+        return ""
     path = " slash ".join(" ".join(piece.replace("-", " ").replace("_", " ").split()) for piece in parts.path.split("/") if piece)
     return host + (" slash " + path if path else "")
 
@@ -257,19 +277,11 @@ def prepare_speech_text(text: str, *, normalize_numbers: bool = True) -> str:
         text = re.sub(r"[ \t]+", " ", text)
         return text.strip()
 
-    replacements: dict[str, str] = {}
+    text = re.sub(r"[\U000F0000-\U000FFFFD]", " ", text)
+    replacements: dict[int, str] = {}
 
     # Preserve email and explicitly requested web addresses as spoken groups;
     # ordinary raw URLs are hidden in speech because their links remain visible.
-    email = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)
-    def email_sub(match: re.Match[str]) -> str:
-        username, domain = match.group().rsplit("@", 1)
-        username = username.replace("_", " underscore ").replace("-", " dash ").replace(".", " dot ")
-        if re.search(r"\d", username):
-            username = _identifier_words(username)
-        spoken_domain = " dot ".join(" ".join(_LETTER_NAMES.get(char.upper(), char) if char.isalpha() else _SMALL[int(char)] for char in label) for label in domain.split("."))
-        return _placeholder(f"{username} at {spoken_domain}", replacements)
-    text = email.sub(email_sub, text)
     url = re.compile(r"(?i)(?:https?://|www\.)[^\s<>()]+")
     def url_sub(match: re.Match[str]) -> str:
         raw_url = match.group().rstrip(".,!?;:")
@@ -279,6 +291,14 @@ def prepare_speech_text(text: str, *, normalize_numbers: bool = True) -> str:
             return _placeholder(_spoken_url(raw_url), replacements) + trailing_punctuation
         return trailing_punctuation or " "
     text = url.sub(url_sub, text)
+    email = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)
+    def email_sub(match: re.Match[str]) -> str:
+        username, domain = match.group().rsplit("@", 1)
+        username = username.replace("_", " underscore ").replace("-", " dash ").replace(".", " dot ")
+        if re.search(r"\d", username):
+            username = _identifier_words(username)
+        return _placeholder(f"{username} at {_spoken_domain(domain)}", replacements)
+    text = email.sub(email_sub, text)
 
     # Explicitly labeled contact numbers take priority. An international +CC
     # form is also unambiguous when the number is written without a label.
@@ -319,11 +339,13 @@ def prepare_speech_text(text: str, *, normalize_numbers: bool = True) -> str:
     def code_sub(match: re.Match[str]) -> str:
         label = re.sub(r"\s+", " ", match.group("label").lower()).replace(".", "")
         value = match.group("value")
+        if value.isalpha() and not value.isupper():
+            return match.group()
         if label == "room":
             if re.match(r"\s+years?\s+old\b", text[match.end():], re.I):
                 return match.group()
-            if value.isdigit() and len(value) == 3 and value.startswith("2"):
-                spoken = "two oh " + _SMALL[int(value[-1])]
+            if value.isdigit() and len(value) == 3 and value[1] == "0":
+                spoken = _SMALL[int(value[0])] + " oh " + _SMALL[int(value[-1])]
             elif value.isdigit():
                 spoken = _number_words(int(value))
             else:
@@ -428,6 +450,13 @@ def prepare_speech_text(text: str, *, normalize_numbers: bool = True) -> str:
     text = re.sub(r"\b(\d+(?:,\d{2,3})*(?:\.\d+)?)\s*%", percent, text)
     text = re.sub(r"\b(\d+(?:,\d{2,3})*)\s*/\s*(\d+(?:,\d{2,3})*)\b", lambda m: _placeholder(f"{_number_words(int(m.group(1).replace(',', '')))} out of {_number_words(int(m.group(2).replace(',', '')))}", replacements), text)
 
+    # Preserve the end of an academic year range before processing negatives.
+    text = re.sub(
+        r"\b((?:19|20)\d{2})[-–]((?:19|20)\d{2}|\d{2})\b",
+        lambda m: _placeholder(f"{_year_words(int(m[1]))} to {_year_words(int(m[2]))}", replacements),
+        text,
+    )
+
     # Only treat a four-digit number as a year when nearby wording indicates
     # time. Bare four-digit codes/counts keep their normal numeric reading.
     def year_sub(match: re.Match[str]) -> str:
@@ -497,8 +526,7 @@ def prepare_speech_text(text: str, *, normalize_numbers: bool = True) -> str:
         return "etcetera." if sentence_end else "etcetera"
     text = re.sub(r"(?i)\betc\.", etcetera, text)
 
-    for token, spoken in replacements.items():
-        text = text.replace(token, spoken)
+    text = text.translate(replacements)
 
     text = text.replace("&", " and ").replace("—", ", ").replace("–", " to ")
     text = re.sub(r"([!?.,;])\1+", r"\1", text)

@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -54,6 +55,22 @@ class GroqClientTests(unittest.TestCase):
         with patch.dict(os.environ, {"GROQ_API_KEY": ""}, clear=False):
             with self.assertRaisesRegex(GroqConfigurationError, "GROQ_API_KEY"):
                 GroqConfig.from_env()
+
+    def test_rewrite_and_answer_keep_student_names_local_and_do_not_share_labels(self):
+        client, completions = self.client([
+            response("FOLLOW_UP: Who guided [Student_1]?"),
+            response("[Student_1] is a creator."),
+            response("[Student_1]"),
+        ])
+        self.assertNotIn(self.config.api_key, repr(self.config))
+        with patch("rag.privacy.student_names", return_value=re.compile("Sample Person")):
+            messages = [{"role": "user", "content": "Sample Person 4ZZ99CS001"}]
+            self.assertEqual(client.generate(messages).text, "FOLLOW_UP: Who guided Sample Person?")
+            self.assertEqual(client.generate(messages).text, "Sample Person is a creator.")
+            self.assertEqual(client.generate([]).text, "[Student_1]")
+        self.assertNotIn("Sample Person", str(completions.calls))
+        self.assertNotIn("4ZZ99CS001", str(completions.calls))
+        self.assertIn("[Student_1]", str(completions.calls))
 
     def test_current_default_model_is_selected(self):
         self.assertEqual(DEFAULT_MODEL, "openai/gpt-oss-20b")

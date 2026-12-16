@@ -2,13 +2,18 @@ import json
 import unittest
 from pathlib import Path
 
-from rag.admissions_context import curated_ug_programme_records, is_ug_programmes_query
+from rag.admissions_context import curated_ug_programme_records, is_ug_programmes_query, supports_cutoff
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class UndergraduateProgrammeRoutingTests(unittest.TestCase):
+    def test_cutoff_year_must_belong_to_the_cutoff_evidence(self):
+        content = "Admission cycle 2026\nKCET Cut Off Ranks 2025-26"
+        self.assertTrue(supports_cutoff("What was the 2025 cutoff?", content))
+        self.assertFalse(supports_cutoff("What was the 2026 cutoff?", content))
+
     @classmethod
     def setUpClass(cls):
         with (ROOT / "scraper" / "curated_student_parent.json").open(encoding="utf-8") as source:

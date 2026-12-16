@@ -2,17 +2,20 @@ import io
 import unittest
 import wave
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from rag.llm_client import GroqConfig
+from rag.llm_client import GroqConfig, GroqConfigurationError
 from services.speech_to_text import GroqSpeechToText, SpeechToTextError
 from services.text_to_speech import (
+    ARABIC_MODEL,
     ENGLISH_MODEL,
     GroqTTSProvider,
     MAX_PROVIDER_CHUNK,
     TTSProviderError,
     UnsupportedSpeechLanguage,
+    configured_tts_voice,
     split_text,
+    validate_wav,
 )
 
 
@@ -41,6 +44,7 @@ class VoiceServiceTests(unittest.TestCase):
         self.assertEqual(call["model"], "whisper-large-v3-turbo")
         self.assertEqual(call["file"], ("clip.webm", b"audio-bytes", "audio/webm"))
         self.assertIn("JNNCE", call["prompt"])
+        self.assertIn("Jawaharlal Nehru National College of Engineering", call["prompt"])
 
     def test_empty_whisper_result_is_reported_as_validation_error(self):
         transcriptions = Mock()
@@ -97,8 +101,28 @@ class VoiceServiceTests(unittest.TestCase):
         self.assertEqual(" ".join(sent).replace("  ", " ").strip(), text.strip())
 
     def test_tts_rejects_a_single_unbreakable_word_over_the_provider_limit(self):
-        with self.assertRaisesRegex(TTSProviderError, "longer than the 200-character voice limit"):
+        with self.assertRaisesRegex(TTSProviderError, "longer than the 200-character voice limit") as caught:
             split_text("x" * (MAX_PROVIDER_CHUNK + 1))
+        self.assertEqual(caught.exception.status_code, 422)
+
+    def test_tts_accepts_a_full_chunk_followed_by_more_text(self):
+        word = "x" * MAX_PROVIDER_CHUNK
+        for separator in (" ", "\n"):
+            self.assertEqual(split_text(word + separator + "next"), [word, "next"])
+
+    def test_validate_wav_returns_repaired_sizes_for_a_single_streamed_clip(self):
+        original = sample_wav()
+        clip = bytearray(original)
+        data_size = clip.index(b"data") + 4
+        clip[4:8] = clip[data_size:data_size + 4] = b"\xff" * 4
+        self.assertEqual(validate_wav(bytes(clip)), original)
+
+    def test_tts_configuration_validates_voice_for_the_chosen_model(self):
+        with patch.dict("os.environ", {"GROQ_TTS_MODEL": ARABIC_MODEL}, clear=True):
+            self.assertEqual(configured_tts_voice(), (ARABIC_MODEL, "fahad"))
+            with patch.dict("os.environ", {"GROQ_TTS_VOICE": "hannah"}):
+                with self.assertRaises(GroqConfigurationError):
+                    configured_tts_voice()
 
     def test_tts_rejects_malformed_wav_instead_of_returning_it_to_the_browser(self):
         speech = Mock()

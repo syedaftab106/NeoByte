@@ -1,5 +1,7 @@
 # NeoByte Intelligence — Phase 01
 
+> Historical Phase 01 findings. See the [December project review](PROJECT-REVIEW.md) for subsequent changes. The old end-to-end timings include manual approval waits. The revised harness now measures those waits separately and uses the production prompt path. Do not send personal student data in live checks.
+
 **Status:** In progress. The contextual-retrieval implementation and offline regression checks are complete, but the live acceptance suite is not closed. The creator and guide identity sequence is not counted as verified complete, and the remaining live scenarios need explicit results before Phase 01 can be marked complete. A transient provider network failure recovered on retry. The observed end-to-end latency is high and remains an unresolved performance concern.
 
 ## Verified architecture

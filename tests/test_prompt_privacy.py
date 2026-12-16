@@ -1,22 +1,37 @@
 import unittest
 
+from rag.conversation import build_contextualization_messages
 from rag.prompt import build_general_messages, build_messages
 
 
-USN = "4JN23EE058"
+USN = "4ZZ99EE999"
 
 
 class PromptPrivacyTests(unittest.TestCase):
-    def test_usn_is_removed_from_context_and_history_unless_requested(self):
+    def test_personal_contacts_and_other_branches_are_removed_from_every_user_turn(self):
+        private = "4zz-99-cs-001, +91 91234 56789, student@example.test"
+        history = [{"role": "user", "content": private}]
+        question = f"How can I contact them? {private}"
+        for messages in (
+            build_contextualization_messages(question, history),
+            build_general_messages(question, history, interpreted_question=private),
+            build_messages(question, [], history, interpreted_question=private),
+        ):
+            serialized = "\n".join(item["content"] for item in messages)
+            for fragment in ("4zz", "91234", "student@example.test"):
+                self.assertNotIn(fragment, serialized)
+        self.assertEqual(history[0]["content"], private)
+
+    def test_usn_is_removed_from_context_and_history(self):
         chunk = {
             "id": "placement",
             "title": "Placement record",
             "category": "neobyte_eee_placement",
             "source": "user-supplied poster",
-            "content": f"Syed Sahil N was selected at Texas Instruments. USN: {USN}.",
+            "content": f"Demo Member 4 was selected at Texas Instruments. USN: {USN}.",
         }
         messages = build_messages(
-            "Tell me about Syed Sahil N's placement.",
+            "Tell me about Demo Member 4's placement.",
             [chunk],
             history=[{"role": "assistant", "content": f"His USN is {USN}."}],
         )
@@ -24,17 +39,17 @@ class PromptPrivacyTests(unittest.TestCase):
         self.assertNotIn(USN, serialized)
         self.assertIn("[student identifier omitted]", serialized)
 
-    def test_usn_remains_available_for_an_explicit_usn_question(self):
+    def test_explicit_usn_question_cannot_release_the_identifier_to_a_provider(self):
         chunk = {
             "id": "creator",
             "title": "NeoByte creator",
             "category": "neobyte_creator",
             "source": "user-supplied project record",
-            "content": f"Syed Sahil N is a NeoByte creator. USN: {USN}.",
+            "content": f"Demo Member 4 is a NeoByte creator. USN: {USN}.",
         }
-        messages = build_messages("What is Syed Sahil N's USN?", [chunk])
+        messages = build_messages("What is Demo Member 4's USN?", [chunk])
         serialized = "\n".join(message["content"] for message in messages)
-        self.assertIn(USN, serialized)
+        self.assertNotIn(USN, serialized)
 
     def test_general_follow_up_history_also_redacts_unrequested_usns(self):
         messages = build_general_messages(

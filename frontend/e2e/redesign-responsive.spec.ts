@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./offline";
 import { mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -101,6 +101,8 @@ const admissions = {
 };
 
 test("admissions and About Us layouts remain navigable with campus data", async ({ page }) => {
+  const key = "neobyte-admissions-checklists-v1";
+  await page.addInitScript((storageKey) => localStorage.setItem(storageKey, "{incomplete"), key);
   await page.route("**/api/v1/campus/journeys", (route) => route.fulfill({
     status: 200,
     contentType: "application/json",
@@ -110,8 +112,8 @@ test("admissions and About Us layouts remain navigable with campus data", async 
       eee: {},
       about: {
         description: "NeoByte helps the JNNCE community find campus information.",
-        creators: ["M Mohammed Safwan", "Mohammed Suhail", "Syed Aftab", "Syed Sahil N"],
-        guide: "Prof. Ajjanna N. G., Assistant Professor",
+        creators: ["Demo Member 1", "Demo Member 2", "Demo Member 3", "Demo Member 4"],
+        guide: "Demo Guide, Assistant Professor",
         department: "EEE — Electrical & Electronics Engineering",
         batch: "2027",
       },
@@ -121,6 +123,8 @@ test("admissions and About Us layouts remain navigable with campus data", async 
   await page.goto("/");
   await page.getByRole("complementary", { name: "Conversation navigation" }).getByRole("button", { name: "Plan with Neo" }).click();
   await expect(page.getByRole("heading", { name: "Plan with Neo" })).toBeVisible();
+  await expect(page.getByText(/checklist could not be saved/i)).toBeVisible();
+  expect(await page.evaluate((storageKey) => localStorage.getItem(storageKey), key)).toBe("{incomplete");
 
   for (const width of [390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: width <= 680 ? 844 : 960 });
@@ -134,7 +138,7 @@ test("admissions and About Us layouts remain navigable with campus data", async 
   await expect(page.getByRole("heading", { name: "About Us" })).toBeVisible();
   await expect(page.locator(".about-page .neobyte-logo")).toHaveCount(0);
   await expect(page.locator(".composer-wrap")).toHaveCount(0);
-  await expect(page.getByText("Syed Aftab", { exact: true })).toBeVisible();
+  await expect(page.getByText("Demo Member 3", { exact: true })).toBeVisible();
   await expect.poll(() => page.locator(".about-page").evaluate((element) => getComputedStyle(element).opacity)).toBe("1");
   await expectNoHorizontalOverflow(page, 1440);
   await mkdir(screenshots, { recursive: true });

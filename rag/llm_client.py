@@ -6,8 +6,10 @@ import logging
 import os
 import random
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Sequence
+
+from rag.privacy import mask_student_names, redact_private_text
 
 logger = logging.getLogger(__name__)
 DEFAULT_MODEL = "openai/gpt-oss-20b"
@@ -31,7 +33,7 @@ class Generation:
 
 @dataclass(frozen=True)
 class GroqConfig:
-    api_key: str
+    api_key: str = field(repr=False)
     model: str = DEFAULT_MODEL
     temperature: float = 0.1
     max_tokens: int = 300
@@ -124,12 +126,13 @@ class GroqLLMClient:
         temperature: float | None = None,
     ) -> Generation:
         started = time.perf_counter()
+        outbound, names = mask_student_names(messages)
         attempts = self.config.max_retries + 1
         for attempt in range(attempts):
             try:
                 request_options: dict[str, Any] = {
                     "model": self.config.model,
-                    "messages": list(messages),
+                    "messages": outbound,
                     "temperature": self.config.temperature if temperature is None else temperature,
                     "max_completion_tokens": self.config.max_tokens if max_tokens is None else max_tokens,
                     "timeout": self.config.timeout_seconds,
@@ -143,9 +146,11 @@ class GroqLLMClient:
                     raise GroqClientError("Groq returned a malformed response.") from None
                 if not isinstance(text, str) or not text.strip():
                     raise GroqClientError("Groq returned an empty or malformed answer.")
+                for label, name in names.items():
+                    text = text.replace(label, name)
                 usage = getattr(response, "usage", None)
                 return Generation(
-                    text=text.strip(),
+                    text=redact_private_text(text.strip(), allow_contacts=True),
                     elapsed_seconds=time.perf_counter() - started,
                     prompt_tokens=getattr(usage, "prompt_tokens", None),
                     completion_tokens=getattr(usage, "completion_tokens", None),

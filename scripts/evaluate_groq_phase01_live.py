@@ -1,8 +1,8 @@
 """Reviewed live Groq acceptance checks for NeoByte Phase 01.
 
 Every outbound Chat Completions payload is printed in full and requires a local
-SEND confirmation. The guard rejects USNs, email addresses, and phone numbers
-before a request can reach Groq. No request or response transcript is saved.
+SEND confirmation. The guard rejects known student names, USNs, email addresses
+and phone numbers. Check every payload for other personal data before approving.
 
 Run from the repository root:
     python scripts/evaluate_groq_phase01_live.py --suite synthetic
@@ -26,14 +26,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from rag.llm_client import GroqClientError, GroqConfig, GroqLLMClient  # noqa: E402
+from rag.privacy import EMAIL, PHONE, STUDENT_ID, student_names  # noqa: E402
 
 
-USN_RE = re.compile(r"\b4JN\d{2}EE\d{3}\b", re.IGNORECASE)
-EMAIL_RE = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE)
-PHONE_RE = re.compile(
-    r"(?<!\d)(?:(?:\+?91[\s-]?)?(?:0\d{2,4}[\s-]?)?[6-9]\d{9}|"
-    r"(?:\+?91[\s-]?)?0\d{2,4}[\s-]?\d{6,8})(?!\d)"
-)
 SYNTHETIC_SYSTEM = (
     "You are taking part in a short synthetic-data test. Use only the supplied "
     "fictional facts and conversation. If they do not contain an answer, say so. "
@@ -66,20 +61,24 @@ class ReviewedCompletions:
         self.delegate = delegate
         self.calls: list[dict[str, Any]] = []
         self.last_payload: dict[str, Any] | None = None
+        self.review_seconds = 0.0
 
     @staticmethod
     def _validate_payload(payload: dict[str, Any]) -> None:
-        serialized = json.dumps(payload, ensure_ascii=False)
-        if USN_RE.search(serialized):
+        serialized = "\n".join(message["content"] for message in payload["messages"])
+        if student_names().search(serialized):
+            raise GroqClientError("Blocked: outbound request contains a known student name.")
+        if STUDENT_ID.search(serialized):
             raise GroqClientError("Blocked: outbound request contains a student USN.")
-        if EMAIL_RE.search(serialized):
+        if EMAIL.search(serialized):
             raise GroqClientError("Blocked: outbound request contains an email address.")
-        if PHONE_RE.search(serialized):
+        if PHONE.search(serialized):
             raise GroqClientError("Blocked: outbound request contains a phone number.")
 
     def create(self, **payload: Any) -> Any:
         self._validate_payload(payload)
         self.last_payload = payload
+        review_started = time.perf_counter()
         print("\n--- COMPLETE OUTBOUND GROQ REQUEST (credential omitted) ---", flush=True)
         print(json.dumps(payload, ensure_ascii=False, indent=2), flush=True)
         try:
@@ -90,6 +89,7 @@ class ReviewedCompletions:
             raise RuntimeError("Stopped before sending the outbound request.")
 
         started = time.perf_counter()
+        self.review_seconds += started - review_started
         try:
             response = self.delegate.create(**payload)
         except Exception as error:
@@ -149,9 +149,14 @@ def pipeline_turn(
     *,
     conversation_id: str,
 ) -> tuple[Any, float]:
+    gate: ReviewedCompletions = pipeline.llm_client.client.chat.completions
+    gate.last_payload = None  # A local answer must not inherit the previous payload.
+    previous_review = gate.review_seconds
     started = time.perf_counter()
     result = pipeline.answer(question, history=history, conversation_id=conversation_id)
-    elapsed_ms = (time.perf_counter() - started) * 1000
+    wall_seconds = time.perf_counter() - started
+    review_seconds = gate.review_seconds - previous_review
+    elapsed_ms = (wall_seconds - review_seconds) * 1000
     print_answer(label, result.answer, result.source_details)
     if result.selected_chunks:
         print("  Selected evidence IDs: " + ", ".join(
@@ -159,7 +164,8 @@ def pipeline_turn(
         ))
     else:
         print("  Selected evidence IDs: none")
-    print(f"  End-to-end turn: {elapsed_ms:.0f} ms")
+    print(f"  Turn excluding manual review: {elapsed_ms:.0f} ms "
+          f"(review {review_seconds:.1f} s, wall {wall_seconds:.1f} s)")
     return result, elapsed_ms
 
 
@@ -189,7 +195,7 @@ def synthetic_suite(client: GroqLLMClient) -> None:
     ], max_tokens=client.config.max_tokens, temperature=0)
     print_answer("Synthetic follow-up", second_result.text)
     if not re.search(r"\b9\b", second_result.text):
-        print("  RESULT: FAIL — the live model did not recall the synthetic value.")
+        raise RuntimeError("Synthetic recall failed.")
     else:
         print("  RESULT: PASS — synthetic fact recalled across turns.")
     successful = [entry for entry in getattr(client.client.chat.completions, "calls", []) if "prompt_tokens" in entry]
@@ -213,113 +219,8 @@ def project_suite(
     # allowed to receive reviewed outbound requests during this evaluation.
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
-    import rag.rag_pipeline as rag_pipeline_module  # noqa: PLC0415
     from rag.rag_pipeline import JNNCERAGPipeline  # noqa: PLC0415
 
-    build_grounded_messages = rag_pipeline_module.build_messages
-
-    def minimized_project_messages(
-        question: str,
-        chunks: Any,
-        history: Any = (),
-        *,
-        interpreted_question: str | None = None,
-    ) -> list[dict[str, str]]:
-        """Send only the project fields needed for each live identity question."""
-        query = (interpreted_question or question).casefold()
-        if re.search(r"\bcutoff rank\b.{0,80}\b2028\b", query):
-            # This test asks for a fact not published in the supplied corpus.
-            # Send the question without unrelated retrieved records so private
-            # contacts or other irrelevant KB material cannot enter the prompt.
-            return build_grounded_messages(
-                question,
-                [],
-                history,
-                interpreted_question=interpreted_question,
-            )
-        creator_query = bool(re.search(r"\b(creator|creators|created|built|who made)\b", query))
-        guide_query = bool(re.search(r"\b(guide|guided|guidance|supervisor|mentor)\b", query))
-        department_query = bool(re.search(r"\b(department|branch|faculty|from where)\b", query))
-        project_query = bool(re.search(
-            r"\b(?:what|describe|overview|purpose|about)\b.{0,40}\b(?:project|neo(?:byte)?)\b"
-            r"|\b(?:project|neo(?:byte)?)\b.{0,40}\b(?:about|purpose|description|does|do)\b",
-            query,
-        ))
-        safe_chunks = []
-
-        for chunk in chunks:
-            if chunk.get("category") == "admissions_undergraduate":
-                if re.search(r"\b(seats?|intake|how many)\b", query):
-                    title = "2026–27 EEE sanctioned intake"
-                    content = (
-                        "The 2026–27 JNNCE UG page lists Electrical and Electronics "
-                        "Engineering (EEE) with a sanctioned intake of 60 seats. "
-                        "This is sanctioned intake, not current enrolment."
-                    )
-                elif re.search(r"\b(programme|program|course)\b", query):
-                    title = "2026–27 EEE undergraduate programme"
-                    content = (
-                        "The 2026–27 JNNCE UG page lists BE Electrical and Electronics "
-                        "Engineering (EEE)."
-                    )
-                else:
-                    continue
-                safe_chunks.append({
-                    "id": chunk.get("id"),
-                    "source_type": chunk.get("source_type"),
-                    "authority": chunk.get("authority"),
-                    "source": chunk.get("source"),
-                    "category": chunk.get("category"),
-                    "fact_type": chunk.get("fact_type"),
-                    "data_as_of": chunk.get("data_as_of"),
-                    "title": title,
-                    "content": content,
-                })
-                continue
-            if chunk.get("id") != "neobyte_project_about":
-                safe_chunks.append(chunk)
-                continue
-
-            facts = []
-            if creator_query:
-                facts.append(
-                    "NeoByte creators, in display order: M Mohammed Safwan, "
-                    "Mohammed Suhail, Syed Aftab, and Syed Sahil N."
-                )
-            if guide_query:
-                facts.append("The NeoByte project guide is Prof. Ajjanna N. G.")
-            if department_query:
-                facts.append("The NeoByte creators are from EEE — Electrical & Electronics Engineering.")
-            if project_query:
-                facts.append(
-                    "NeoByte is an AI-powered JNNCE campus assistant that helps applicants, "
-                    "parents, students, and visitors find information about admissions, "
-                    "courses, departments, and campus facilities through text and voice, "
-                    "with source links where available."
-                )
-            if not facts:
-                # An unrecognized query should not receive a broad project record by default.
-                continue
-
-            safe_chunks.append({
-                "id": chunk["id"],
-                "source_type": chunk.get("source_type"),
-                "authority": chunk.get("authority"),
-                "source": chunk.get("source"),
-                "category": chunk.get("category"),
-                "fact_type": chunk.get("fact_type"),
-                "title": "NeoByte project facts relevant to this question",
-                "content": " ".join(facts),
-            })
-
-        return build_grounded_messages(
-            question,
-            safe_chunks,
-            history,
-            interpreted_question=interpreted_question,
-        )
-
-    rag_pipeline_module.build_messages = minimized_project_messages
     pipeline = JNNCERAGPipeline(llm_client=client)
     print("\n=== NeoByte live project and institutional checks ===")
 
@@ -479,7 +380,7 @@ def main() -> int:
     try:
         client, gate = make_reviewed_client()
         print(f"Groq model configured: {client.config.model}")
-        print("Credential status: configured (value hidden). USN/email/phone guard: active.")
+        print("Credential configured. Known name, USN, email and phone guards active.")
         if args.suite in {"synthetic", "all"}:
             synthetic_suite(client)
         if args.suite in {"project", "all"}:
@@ -494,7 +395,7 @@ def main() -> int:
         print(f"LIVE CHECK STOPPED: {error}", file=sys.stderr)
         return 2
     except Exception as error:
-        print(f"LIVE CHECK FAILED: {type(error).__name__}: {error}", file=sys.stderr)
+        print(f"LIVE CHECK FAILED: {type(error).__name__}", file=sys.stderr)
         return 1
     return 0
 

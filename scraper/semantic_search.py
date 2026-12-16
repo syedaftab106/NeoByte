@@ -363,6 +363,8 @@ def detect_requested_departments(
             r"\b[A-Za-z0-9&]{2,10}\b",
             query,
         )
+        # "Tell me" should not add the mechanical engineering department.
+        if word.isupper() or word.lower() not in STOP_WORDS
     }
 
     requested = {
@@ -393,14 +395,17 @@ def detect_requested_departments(
     return requested
 
 
-def requested_person_record_indices(query: str, metadata: list[dict]) -> list[int]:
+def requested_person_record_indices(
+    query: str, metadata: list[dict], *, requested: set[str] | None = None,
+) -> list[int]:
     """Return structured EEE people records when a department roster is requested.
 
     The records remain one-per-person in the curated source. Expanding them
     here lets list questions include the complete roster without duplicating
     people in a separate stored summary record.
     """
-    requested = detect_requested_departments(query, metadata)
+    if requested is None:
+        requested = detect_requested_departments(query, metadata)
     if not requested:
         return []
 
@@ -972,6 +977,8 @@ def department_match_score(
     query: str,
     item: dict,
     metadata: list[dict],
+    *,
+    requested: set[str] | None = None,
 ) -> float:
     """
     Score department-specific relevance.
@@ -979,10 +986,8 @@ def department_match_score(
     Crucially, this is a source/entity signal, not an arbitrary
     EEE-specific boost.
     """
-    requested = detect_requested_departments(
-        query,
-        metadata,
-    )
+    if requested is None:
+        requested = detect_requested_departments(query, metadata)
 
     if not requested:
         return 0.0
@@ -1146,6 +1151,8 @@ def contact_relevance_score(
     query: str,
     item: dict,
     metadata: list[dict],
+    *,
+    requested: set[str] | None = None,
 ) -> float:
     """Prefer contact records that mention the queried department, generically."""
     if not detect_intent(query)["contact"]:
@@ -1159,7 +1166,8 @@ def contact_relevance_score(
     if not has_contact_detail:
         return 0.0
 
-    requested = detect_requested_departments(query, metadata)
+    if requested is None:
+        requested = detect_requested_departments(query, metadata)
     if requested:
         terms = token_set(content)
         has_requested_department = any(code.lower() in terms for code in requested)
@@ -1494,7 +1502,10 @@ def search(
 
     # For a department roster question, include every matching structured
     # person record, even when dense top-k would otherwise truncate the list.
-    roster_indices = requested_person_record_indices(query, metadata)
+    # Department detection scans the entire corpus. Resolve once per search,
+    # including an empty set for queries with no department scope.
+    requested_departments = detect_requested_departments(query, metadata)
+    roster_indices = requested_person_record_indices(query, metadata, requested=requested_departments)
     missing_roster_indices = [
         position for position in roster_indices if position not in dense_scores
     ]
@@ -1557,17 +1568,6 @@ def search(
     )
 
     # --------------------------------------------------------
-    # Query information
-    # --------------------------------------------------------
-
-    requested_departments = (
-        detect_requested_departments(
-            query,
-            metadata,
-        )
-    )
-
-    # --------------------------------------------------------
     # Reranking
     # --------------------------------------------------------
 
@@ -1575,6 +1575,14 @@ def search(
 
     for index_position in candidate_indices:
         item = metadata[index_position]
+
+        if (
+            requested_departments
+            and item.get("source_type") == "curated_department_board"
+            and item.get("department")
+            and str(item["department"]).upper() not in requested_departments
+        ):
+            continue
 
         # The legacy admission landing page and the mixed-age homepage contain
         # facts that conflict with the 2026-27 UG page. Do not use them for
@@ -1618,6 +1626,7 @@ def search(
                 query,
                 item,
                 metadata,
+                requested=requested_departments,
             )
             if requested_departments
             else 0.0
@@ -1646,7 +1655,9 @@ def search(
         fact_type_score = fact_type_match_score(query, item)
         alias_score = query_alias_match_score(query, item)
         person_score = person_name_score(query, item)
-        contact_score = contact_relevance_score(query, item, metadata)
+        contact_score = contact_relevance_score(
+            query, item, metadata, requested=requested_departments,
+        )
         dedicated_role_score = dedicated_role_page_score(query, item)
 
         # ----------------------------------------------------

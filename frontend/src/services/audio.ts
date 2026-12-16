@@ -183,11 +183,13 @@ export function chooseBrowserVoice(
 ): { voice?: SpeechSynthesisVoice; error?: string } {
   if (!language) return { error: "This response’s language could not be identified for browser speech." };
   const baseLanguage = language.split("-")[0].toLowerCase();
-  const compatible = voices.filter((voice) => voice.lang.toLowerCase().split("-")[0] === baseLanguage);
+  // Browser voice lists can include network services, even as the default.
+  const localVoices = voices.filter((voice) => voice.localService);
+  const compatible = localVoices.filter((voice) => voice.lang.toLowerCase().split("-")[0] === baseLanguage);
   if (requestedVoice) {
-    const selected = voices.find((voice) => browserVoiceKey(voice) === requestedVoice)
-      ?? voices.find((voice) => voice.name === requestedVoice && compatible.includes(voice));
-    if (!selected) return { error: "The selected browser voice is no longer available. Choose another voice in Preferences." };
+    const selected = localVoices.find((voice) => browserVoiceKey(voice) === requestedVoice)
+      ?? compatible.find((voice) => voice.name === requestedVoice);
+    if (!selected) return { error: "The selected voice is unavailable on this device. Choose a local voice in Preferences." };
     if (!compatible.includes(selected)) {
       return { error: `The selected browser voice does not support ${language}. Choose a compatible voice in Preferences.` };
     }
@@ -219,7 +221,7 @@ const mimeCandidates = [
   "audio/ogg",
 ];
 
-export async function startRecording(): Promise<RecorderSession> {
+export async function startRecording(signal?: AbortSignal): Promise<RecorderSession> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
     throw new Error("This browser does not support microphone recording.");
   }
@@ -236,6 +238,11 @@ export async function startRecording(): Promise<RecorderSession> {
     throw new Error("The microphone could not be started. Check browser permissions and try again.");
   }
 
+  // Permission can be granted after a user has left the chat or kiosk.
+  if (signal?.aborted) {
+    stream.getTracks().forEach((track) => track.stop());
+    throw new DOMException("Recording cancelled", "AbortError");
+  }
   const mimeType = typeof MediaRecorder.isTypeSupported === "function"
     ? mimeCandidates.find((type) => MediaRecorder.isTypeSupported(type)) ?? ""
     : "";
@@ -247,34 +254,45 @@ export async function startRecording(): Promise<RecorderSession> {
     throw new Error("This browser does not support a compatible audio format.");
   }
   const chunks: BlobPart[] = [];
+  let released = false;
+  const releaseTracks = () => {
+    if (released) return;
+    released = true;
+    stream.getTracks().forEach((track) => track.stop());
+  };
+  recorder.addEventListener("stop", releaseTracks, { once: true });
+  recorder.addEventListener("error", releaseTracks, { once: true });
   recorder.addEventListener("dataavailable", (event) => {
     if (event.data.size) chunks.push(event.data);
   });
   try {
     recorder.start();
   } catch {
-    stream.getTracks().forEach((track) => track.stop());
+    releaseTracks();
     throw new Error("Recording could not start. Check your microphone and try again.");
   }
 
   return {
     mimeType: recorder.mimeType || mimeType || "audio/webm",
     stop: () => new Promise<Blob>((resolve, reject) => {
+      if (released || recorder.state === "inactive") {
+        releaseTracks();
+        reject(new Error("The microphone stopped unexpectedly. Please record again."));
+        return;
+      }
       recorder.addEventListener("stop", () => {
-        stream.getTracks().forEach((track) => track.stop());
         const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || "audio/webm" });
         if (!blob.size) reject(new Error("The recording was empty. Speak for a little longer and retry."));
         else resolve(blob);
       }, { once: true });
       recorder.addEventListener("error", () => {
-        stream.getTracks().forEach((track) => track.stop());
         reject(new Error("Recording failed. Check your microphone and retry."));
       }, { once: true });
-      if (recorder.state !== "inactive") recorder.stop();
+      try { recorder.stop(); } catch (error) { releaseTracks(); reject(error); }
     }),
     cancel: () => {
-      if (recorder.state !== "inactive") recorder.stop();
-      stream.getTracks().forEach((track) => track.stop());
+      try { if (recorder.state !== "inactive") recorder.stop(); }
+      finally { releaseTracks(); }
     },
   };
 }

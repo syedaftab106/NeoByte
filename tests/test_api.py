@@ -2,6 +2,8 @@ import unittest
 import io
 import os
 import wave
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from types import SimpleNamespace
 from unittest import mock
 
@@ -107,6 +109,77 @@ class ApiTests(unittest.TestCase):
     def test_empty_question_is_rejected(self):
         response = self.client.post("/api/v1/chat", json={"question": "   "})
         self.assertEqual(response.status_code, 422)
+
+    def test_public_guides_and_validation_errors_do_not_return_private_inputs(self):
+        guide = self.client.get("/api/v1/campus/journeys")
+        self.assertEqual(guide.status_code, 200)
+        self.assertNotIn('"usn"', guide.text.lower())
+        self.assertNotRegex(guide.text, r"(?i)4JN\d{2}[A-Z]{2,3}\d{3}")
+        invalid = self.client.post("/api/v1/chat", json={"question": "private-input" * 200})
+        self.assertEqual(invalid.status_code, 422)
+        self.assertNotIn("private-input", invalid.text)
+        self.assertEqual(invalid.headers["cache-control"], "no-store")
+
+    def test_size_limit_applies_to_chunked_bodies_before_parsing(self):
+        with mock.patch("api.main.MAX_JSON_BYTES", 64):
+            response = self.client.post(
+                "/api/v1/chat", headers={"Content-Type": "application/json"},
+                content=iter([b" " * 64, b'{"question":"hello"}']),
+            )
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+
+    def test_config_rejects_wildcard_origins_and_reports_invalid_voice(self):
+        with mock.patch.dict(os.environ, {"CORS_ALLOWED_ORIGINS": "*"}):
+            with self.assertRaisesRegex(ValueError, "exact"):
+                create_app()
+        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "dummy", "GROQ_TTS_VOICE": "invalid"}):
+            self.assertFalse(self.client.get("/api/v1/config").json()["server_speech_configured"])
+
+    def test_concurrent_cold_start_loads_one_knowledge_base(self):
+        entered, release = Event(), Event()
+        def load():
+            entered.set()
+            release.wait(timeout=3)
+            return object(), [], object()
+
+        pipeline = JNNCERAGPipeline(llm_client=mock.Mock())
+        with mock.patch("rag.rag_pipeline.semantic_search.load_data", side_effect=load) as loader:
+            with ThreadPoolExecutor(4) as pool:
+                futures = [pool.submit(pipeline._ensure_knowledge_base) for _ in range(4)]
+                self.assertTrue(entered.wait(timeout=3))
+                release.set()
+                for future in futures:
+                    future.result()
+        loader.assert_called_once()
+
+    def test_voice_chat_rejects_oversized_transcripts_and_handles_transcriber_errors(self):
+        pipeline, transcriber = mock.Mock(), mock.Mock()
+        client = TestClient(create_app(lambda: pipeline, lambda: transcriber))
+        files = {"audio": ("question.webm", b"test", "audio/webm")}
+        transcriber.transcribe.return_value = "x" * 2001
+        self.assertEqual(client.post("/api/v1/voice/chat", files=files).status_code, 422)
+        transcriber.transcribe.side_effect = RuntimeError("private-input")
+        response = client.post("/api/v1/voice/chat", files=files)
+        self.assertEqual(response.status_code, 502)
+        self.assertNotIn("private-input", response.text)
+        pipeline.answer.assert_not_called()
+
+    def test_private_speech_uses_neither_cloud_audio_endpoint(self):
+        provider, transcriber = mock.Mock(), mock.Mock()
+        transcriber.transcribe.return_value = "Sample question"
+        answer = FakePipeline().answer("")
+        answer.answer = "Contact student@example.test"
+        pipeline = mock.Mock()
+        pipeline.answer.return_value = answer
+        client = TestClient(create_app(lambda: pipeline, lambda: transcriber, lambda: provider))
+        self.assertEqual(client.post("/api/v1/voice/synthesize", json={"text": "4ZZ99CS001"}).status_code, 422)
+        reply = client.post("/api/v1/voice/chat", files={"audio": ("test.wav", b"test", "audio/wav")})
+        self.assertEqual(reply.status_code, 200)
+        self.assertEqual(reply.json()["answer"], answer.answer)
+        self.assertIsNone(reply.json()["audio_url"])
+        self.assertIn("local", reply.json()["audio_error"])
+        provider.synthesize.assert_not_called()
 
     def test_api_response_does_not_include_secret_or_prompt(self):
         response = self.client.post("/api/v1/chat", json={"question": "What is EEE intake?"})

@@ -104,7 +104,6 @@ export interface EeeJourneyData {
 
 export interface PlacementHighlight {
   student_name: string;
-  usn: string;
   batch: string;
   company: string;
   selection: string;

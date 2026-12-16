@@ -11,6 +11,18 @@ export interface ConversationStorage {
 export interface SavedState {
   conversations: Conversation[];
   preferences: Preferences;
+  readOnly?: boolean;
+}
+
+function validConversation(chat: Conversation): boolean {
+  return Boolean(chat && typeof chat.id === "string" && typeof chat.title === "string"
+    && Array.isArray(chat.messages) && chat.messages.every((message) =>
+      message && typeof message.id === "string" && typeof message.content === "string"
+      && (message.role === "assistant" || message.role === "user")
+      && Number.isFinite(new Date(message.createdAt).getTime())
+      && (message.sources == null || (Array.isArray(message.sources) && message.sources.every((url) => typeof url === "string")))
+      && (message.sourceDetails == null || (Array.isArray(message.sourceDetails) && message.sourceDetails.every((source) =>
+        source && typeof source.title === "string" && (source.url == null || typeof source.url === "string"))))));
 }
 
 export function readSavedState(
@@ -19,13 +31,24 @@ export function readSavedState(
 ): SavedState {
   try {
     const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) return { conversations: [], preferences: defaultPreferences };
+    if (raw === null) return { conversations: [], preferences: defaultPreferences };
     const parsed = JSON.parse(raw) as Partial<{
       version: number;
       conversations: Conversation[];
       preferences: Preferences;
     }>;
-    const preferences = { ...defaultPreferences, ...(parsed.preferences ?? {}) };
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)
+      || !Number.isInteger(parsed.version ?? 1) || (parsed.version ?? 1) > STORAGE_VERSION
+      || (parsed.preferences !== undefined && (!parsed.preferences || typeof parsed.preferences !== "object" || Array.isArray(parsed.preferences)))
+      || (parsed.conversations !== undefined && (!Array.isArray(parsed.conversations) || !parsed.conversations.every(validConversation)))) {
+      return { conversations: [], preferences: defaultPreferences, readOnly: true };
+    }
+    const preferences = { ...defaultPreferences, ...parsed.preferences };
+    for (const key of Object.keys(defaultPreferences) as (keyof Preferences)[]) {
+      if (typeof preferences[key] !== typeof defaultPreferences[key]) {
+        return { conversations: [], preferences: defaultPreferences, readOnly: true };
+      }
+    }
     // Browser fallback was disabled by default in v1. Enable it once for
     // existing users so speech remains available while server TTS is offline.
     if ((parsed.version ?? 1) < 2) preferences.browserFallback = true;
@@ -36,7 +59,8 @@ export function readSavedState(
       preferences,
     };
   } catch {
-    return { conversations: [], preferences: defaultPreferences };
+    // Preserve unreadable data for recovery. Never overwrite it with defaults.
+    return { conversations: [], preferences: defaultPreferences, readOnly: true };
   }
 }
 

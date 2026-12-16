@@ -11,6 +11,7 @@ import time
 import uuid
 from dataclasses import dataclass, replace
 from pathlib import Path
+from threading import Lock
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -21,13 +22,16 @@ if str(SCRAPER_DIR) not in sys.path:
 
 import semantic_search  # noqa: E402
 
-from rag.admissions_context import curated_ug_programme_records
+from rag.admissions_context import CUTOFF, curated_ug_programme_records, supports_cutoff
 from rag.conversation import (
     bounded_history as bound_conversation_history,
     contextualize_question,
+    has_object_reference,
     needs_conversation_context as is_follow_up_candidate,
 )
 from rag.llm_client import Generation, GroqLLMClient
+from rag.privacy import STUDENT_ID, redact_private_text
+from rag.project_records import shared_person_names
 from rag.prompt import build_general_messages, build_messages
 
 logger = logging.getLogger(__name__)
@@ -77,7 +81,8 @@ def _source_key(url: str) -> str:
 
 def _evidence_excerpt(content: Any, query: str, limit: int = 360) -> str:
     """Return a short, verbatim-in-words passage from the selected context."""
-    text = re.sub(r"\s+", " ", str(content or "")).strip()
+    # Redact before sentence selection or truncation can split an identifier.
+    text = redact_private_text(re.sub(r"\s+", " ", str(content or "")).strip(), allow_contacts=True)
     if not text:
         return ""
 
@@ -99,7 +104,7 @@ def _evidence_excerpt(content: Any, query: str, limit: int = 360) -> str:
 
     if len(excerpt) <= limit:
         return excerpt
-    shortened = excerpt[:limit].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    shortened = excerpt[:limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:-")
     return f"{shortened}…" if shortened else f"{excerpt[:limit - 1].rstrip()}…"
 
 
@@ -261,7 +266,7 @@ def is_jnnce_information_question(
         return False
     institutional_terms = re.compile(
         r"\b(jnnce|college|campus|admission|admissions|cet|comedk|fee|fees|tuition|"
-        r"hostel|department|faculty|faculties|hod|principal|lecturer|professor|teacher|"
+        r"hostel|ragging|kcet|department|faculty|faculties|hod|principal|lecturer|professor|teacher|"
         r"placement|placements|intake|sanctioned|student strength|students in|"
         r"laboratory|laboratories|labs?|facilities|scholarship|registrar|office|"
         r"eee|cse|ece|ise|ete|aiml|rai|mba|mca|pgcet)\b"
@@ -340,7 +345,7 @@ def unresolved_reference_reply(
     )
     if generic_they_question:
         person_pronoun = None
-    object_reference = bool(re.search(r"\b(it|its|this|that|these|those|there|same|one|ones)\b", text))
+    object_reference = has_object_reference(text)
     minimal_follow_up = bool(re.fullmatch(
         r"(?:and|then|why|how|what|more|else|what else|anything else|anything more)[?.! ]*",
         text,
@@ -478,30 +483,29 @@ def ambiguous_aftab_answer(
     question: str,
     history: list[dict[str, str]],
 ) -> str | None:
-    """Ask which Aftab is meant when the current turn/history does not resolve it."""
-    if not re.search(r"\baftab\b", question, re.IGNORECASE):
-        return None
-    if re.search(r"\bsayed\s+aftab(?:\s+ahamed)?\b", question, re.IGNORECASE):
-        return None
-
-    related_history = [
-        turn.get("content", "")
-        for turn in history
-        if re.search(r"\baftab\b", turn.get("content", ""), re.IGNORECASE)
-    ]
-    text = " ".join([question, *related_history]).casefold()
-    creator_context = bool(re.search(
-        r"\b(syed|creator|creators|created|built|project|neobyte|team|usn)\b", text
-    ))
-    faculty_context = bool(re.search(
-        r"\b(lecturer|teacher|faculty|professor|staff|department|instructor|ise)\b", text
-    ))
-    if creator_context != faculty_context:
-        return None
-    return (
-        "Do you mean Syed Aftab, a NeoByte creator, or Sayed Aftab Ahamed, "
-        "a JNNCE ISE faculty member?"
-    )
+    """Clarify a shared name unless the question or related history identifies the role."""
+    words = set(re.findall(r"\w+", question.casefold()))
+    for alias, creator, faculty in shared_person_names():
+        if alias not in words:
+            continue
+        creator_words = set(creator.casefold().split())
+        faculty_words = set(faculty.casefold().split())
+        if creator_words <= words or words & (faculty_words - creator_words):
+            continue
+        context = words.copy()
+        for turn in history:
+            previous = re.findall(r"\w+", turn.get("content", "").casefold())
+            if alias in previous:
+                context.update(previous)
+        creator_context = bool(context & (creator_words - faculty_words) or context & {
+            "creator", "creators", "created", "built", "project", "neobyte", "team", "usn",
+        })
+        faculty_context = bool(context & {
+            "lecturer", "teacher", "faculty", "professor", "staff", "department", "instructor", "ise",
+        })
+        if creator_context == faculty_context:
+            return f"Do you mean {creator}, a NeoByte creator, or {faculty}, a JNNCE ISE faculty member?"
+    return None
 
 
 def has_relevant_context(question: str, results: list[dict[str, Any]]) -> bool:
@@ -578,12 +582,22 @@ def select_context(
 ) -> list[dict[str, Any]]:
     """Select a small, diverse, high-quality context from hybrid retrieval."""
     source_metadata = metadata or [result["data"] for result in results]
-    current_fee_records = curated_admissions_fee_records(query, source_metadata) if query else []
-    if current_fee_records:
-        return current_fee_records
-    current_ug_programme_records = curated_ug_programme_records(query, source_metadata) if query else []
-    if current_ug_programme_records:
-        return current_ug_programme_records
+    if CUTOFF.search(query):
+        # Keep the normal scoring checks, but never substitute tuition or intake
+        # tables for the requested cutoff year.
+        results = [
+            result for result in results
+            if supports_cutoff(query, str(result["data"].get("content", "")))
+        ]
+        if not results:
+            return []
+    elif query:
+        current_records = (
+            curated_admissions_fee_records(query, source_metadata)
+            or curated_ug_programme_records(query, source_metadata)
+        )
+        if current_records:
+            return current_records
     if not results:
         return []
     roster_indices = semantic_search.requested_person_record_indices(
@@ -600,6 +614,10 @@ def select_context(
 
     for result in results:
         item = result["data"]
+        # Archived tables mix student names and IDs in unstructured text.
+        # Structured student records can instead be masked at generation time.
+        if not item.get("person_name") and STUDENT_ID.search(item.get("content", "")):
+            continue
         is_roster_person = item.get("id") in roster_ids
         semantic_score = result.get("semantic_score", 0.0)
         if query and not is_roster_person and not retrieval_item_matches_question(query, result):
@@ -711,18 +729,19 @@ def prioritize_project_records(
         question_text,
     ))
 
+    placed_creator = next(
+        (item for item in creator_records if placement and item.get("usn")
+         and item["usn"] == placement.get("usn")),
+        None,
+    )
     if target_creator:
-        if target_creator.get("person_name") == "Syed Sahil N" and placement:
+        if target_creator is placed_creator and placement:
             return [target_creator, placement]
         return [target_creator]
     if asks_about_ti and placement:
-        sahil = next(
-            (item for item in creator_records if item.get("person_name") == "Syed Sahil N"),
-            None,
-        )
         scoped: list[dict[str, Any]] = []
         seen_ids: set[str] = set()
-        for item in [*selected, *[record for record in (placement, sahil) if record is not None]]:
+        for item in [*selected, *[record for record in (placement, placed_creator) if record is not None]]:
             record_id = str(item.get("id") or "")
             if record_id and record_id not in seen_ids:
                 seen_ids.add(record_id)
@@ -735,11 +754,7 @@ def prioritize_project_records(
             and item.get("fact_type") == "placements"
             and item.get("department") == "EEE"
         ]
-        sahil = next(
-            (item for item in creator_records if item.get("person_name") == "Syed Sahil N"),
-            None,
-        )
-        return [*department_placements, placement, *([sahil] if sahil else [])]
+        return [*department_placements, placement, *([placed_creator] if placed_creator else [])]
     if asks_creator_list and roster:
         return [roster]
     if (asks_project_guide or asks_creator_group_details) and roster:
@@ -930,11 +945,15 @@ class JNNCERAGPipeline:
         self.index = None
         self.metadata = None
         self.embedding_model = None
+        self._load_lock = Lock()
         self.llm_client = llm_client or GroqLLMClient()
 
     def _ensure_knowledge_base(self) -> None:
-        if self.index is None:
-            self.index, self.metadata, self.embedding_model = semantic_search.load_data()
+        with self._load_lock:
+            if self.index is None:
+                started = time.perf_counter()
+                self.index, self.metadata, self.embedding_model = semantic_search.load_data()
+                logger.debug("Knowledge base loaded elapsed_ms=%.1f", (time.perf_counter() - started) * 1000)
 
     def _generate(
         self,

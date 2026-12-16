@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, boundHistory, chat, friendlySourceLabel, synthesize, transcribe, voiceChat } from "./api";
+import { ApiError, boundHistory, chat, evidenceSources, friendlySourceLabel, synthesize, transcribe, voiceChat } from "./api";
 import {
   browserLanguageForText,
   chooseBrowserVoice,
@@ -46,6 +46,12 @@ describe("assistant API client", () => {
     expect(transcript).toBe("EEE intake?");
     expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/voice/transcribe");
     expect(fetchMock.mock.calls[0][1].body).toBeInstanceOf(FormData);
+  });
+
+  it("bounds history by Unicode code points without changing saved messages", () => {
+    const original = { role: "assistant" as const, content: "🌿".repeat(2001) };
+    expect(boundHistory([original])[0].content).toBe("🌿".repeat(2000));
+    expect(original.content).toBe("🌿".repeat(2001));
   });
 
   it("sends voice conversations to the combined transcription/RAG/speech route", async () => {
@@ -97,9 +103,36 @@ describe("assistant API client", () => {
     expect(friendlySourceLabel("https://jnnce.ac.in/jnndemo/aboutjnnce.html")).toBe("About JNNCE");
     expect(friendlySourceLabel("not-a-url-or-file-path")).toBe("JNNCE source");
   });
+
+  it("keeps supplied labels and skips invalid or misleading saved citations", () => {
+    const official = "https://jnnce.ac.in/jnndemo/ug.html";
+    expect(evidenceSources([], ["http://[", "https://otherjnnce.ac.in/ug.html", official]))
+      .toEqual([{ url: official, domain: "jnnce.ac.in", title: "Undergraduate programmes", status: "available" }]);
+    const local = { url: null, title: "Project", domain: "", status: "provided", source_label: "Project record" };
+    expect(evidenceSources([local])).toEqual([local]);
+  });
+
+  it("does not save a malformed successful reply as a message", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ sources: [] }))));
+    await expect(chat("Question", "test", [])).rejects.toThrow("incomplete reply");
+  });
 });
 
 describe("microphone recorder", () => {
+  it("releases a late permission grant after the user has left", async () => {
+    const track = { stop: vi.fn() };
+    const controller = new AbortController();
+    vi.stubGlobal("navigator", { mediaDevices: {
+      getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track] }),
+    } });
+    vi.stubGlobal("MediaRecorder", vi.fn());
+    const pending = startRecording(controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(track.stop).toHaveBeenCalledTimes(1);
+    expect(MediaRecorder).not.toHaveBeenCalled();
+  });
+
   it("returns a clear error when microphone recording is unavailable", async () => {
     vi.stubGlobal("navigator", {});
     await expect(startRecording()).rejects.toThrow("does not support microphone recording");
@@ -277,8 +310,11 @@ describe("speech playback and browser voice compatibility", () => {
   });
 
   it("only chooses a browser voice whose language matches the response", () => {
-    const english = { name: "English voice", lang: "en-IN", default: true } as SpeechSynthesisVoice;
-    const hindi = { name: "Hindi voice", lang: "hi-IN", default: true } as SpeechSynthesisVoice;
+    const english = { name: "English voice", lang: "en-IN", default: true, localService: true } as SpeechSynthesisVoice;
+    const hindi = { name: "Hindi voice", lang: "hi-IN", default: true, localService: true } as SpeechSynthesisVoice;
+    const cloud = { ...english, name: "Remote", localService: false };
+    expect(chooseBrowserVoice([cloud, english], "en-US", "").voice).toBe(english);
+    expect(chooseBrowserVoice([cloud], "en-US", "Remote").voice).toBeUndefined();
     expect(browserLanguageForText("The answer is ready.")).toBe("en-US");
     expect(browserLanguageForText("नमस्ते")).toBe("hi-IN");
     expect(chooseBrowserVoice([english, hindi], "en-US", "").voice).toBe(english);
@@ -287,7 +323,7 @@ describe("speech playback and browser voice compatibility", () => {
   });
 
   it("waits for the browser voice list and sets a matching utterance language", async () => {
-    const voice = { name: "English voice", lang: "en-IN", default: true } as SpeechSynthesisVoice;
+    const voice = { name: "English voice", lang: "en-IN", default: true, localService: true } as SpeechSynthesisVoice;
     let loadedVoices: SpeechSynthesisVoice[] = [];
     const voiceEvents = new EventTarget();
     const utterances: Array<{ text: string; lang: string; voice: SpeechSynthesisVoice | null; rate: number }> = [];
@@ -320,7 +356,7 @@ describe("speech playback and browser voice compatibility", () => {
   });
 
   it("does not start a mismatched or unavailable browser voice", async () => {
-    const hindi = { name: "Hindi voice", lang: "hi-IN", default: true } as SpeechSynthesisVoice;
+    const hindi = { name: "Hindi voice", lang: "hi-IN", default: true, localService: true } as SpeechSynthesisVoice;
     const synthesis = {
       getVoices: () => [hindi],
       addEventListener: vi.fn(),
