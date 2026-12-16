@@ -68,6 +68,16 @@ class SpeechNormalizationTests(unittest.TestCase):
         with patch.dict("os.environ", {"SPEECH_DATE_FORMAT": "MDY"}):
             self.assertEqual(prepare_speech_text("The deadline is 11/10/2026."), "The deadline is the tenth of November, twenty twenty-six.")
 
+    def test_academic_year_ranges_preserve_both_years(self):
+        self.assertEqual(prepare_speech_text("Fees for 2026-27."), "Fees for twenty twenty-six to twenty-seven.")
+        self.assertEqual(prepare_speech_text("Term 2026–2027."), "Term twenty twenty-six to twenty twenty-seven.")
+
+    def test_long_numeric_lists_preserve_order_and_ignore_user_placeholder_characters(self):
+        self.assertEqual(
+            prepare_speech_text("\U000F0000" + "1 2 3 " * 400),
+            ("one two three " * 400).strip(),
+        )
+
     def test_times_measurements_and_ages_are_spoken_naturally(self):
         self.assertEqual(prepare_speech_text("The meeting is at 10:30 PM."), "The meeting is at ten thirty p m.")
         self.assertEqual(prepare_speech_text("The distance is 5.8 km."), "The distance is five point eight kilometres.")
@@ -79,7 +89,9 @@ class SpeechNormalizationTests(unittest.TestCase):
         self.assertEqual(prepare_speech_text("Roll No. 12345."), "Roll number, one two three four five.")
         self.assertEqual(prepare_speech_text("BEE702 is tomorrow."), "bee ee ee seven zero two is tomorrow.")
         self.assertEqual(prepare_speech_text("Model X5 is ready."), "Model ex five is ready.")
+        self.assertEqual(prepare_speech_text("The model is useful."), "The model is useful.")
         self.assertEqual(prepare_speech_text("Room 205 is open."), "Room two oh five is open.")
+        self.assertEqual(prepare_speech_text("Room 219 is open."), "Room two hundred nineteen is open.")
 
     def test_acronyms_abbreviations_and_arithmetic_are_readable(self):
         self.assertEqual(prepare_speech_text("JNNCE HOD AI EEE."), "jay en en see ee aitch oh dee ay eye ee ee ee.")
@@ -108,6 +120,17 @@ class SpeechNormalizationTests(unittest.TestCase):
             prepare_speech_text('{"answer":"The fee is ₹1,500.","sources":["https://example.com"],"id":"internal-7"}'),
             "The fee is one thousand five hundred rupees.",
         )
+
+    def test_domain_punctuation_and_malformed_links_do_not_break_speech(self):
+        self.assertEqual(
+            prepare_speech_text("Email info@a-b.in"),
+            "Email info at ay dash bee dot eye en",
+        )
+        self.assertEqual(
+            prepare_speech_text("Link: https://user:pass@a-b.in:80/help?key=hidden"),
+            "Link, ay dash bee dot eye en port eight zero slash help",
+        )
+        self.assertEqual(prepare_speech_text("Link: https://[ Try again."), "Link, Try again.")
 
     def test_non_english_mode_strips_visual_content_without_rewriting_digits(self):
         self.assertEqual(prepare_speech_text("નમસ્તે 21 😂", normalize_numbers=False), "નમસ્તે 21.")

@@ -42,6 +42,20 @@ class TTSProvider(Protocol):
     def synthesize(self, text: str) -> bytes: ...
 
 
+def configured_tts_voice() -> tuple[str, str]:
+    """Validate the model and voice without creating a provider client."""
+    model = os.getenv("GROQ_TTS_MODEL", ENGLISH_MODEL).strip()
+    if model not in MODEL_VOICES:
+        raise GroqConfigurationError(
+            "GROQ_TTS_MODEL must be an Orpheus English or Arabic Saudi model."
+        )
+    default_voice = "hannah" if model == ENGLISH_MODEL else "fahad"
+    voice = os.getenv("GROQ_TTS_VOICE", default_voice).strip().lower()
+    if voice not in MODEL_VOICES[model]:
+        raise GroqConfigurationError("GROQ_TTS_VOICE is not supported by the selected TTS model.")
+    return model, voice
+
+
 def split_text(text: str, limit: int = MAX_PROVIDER_CHUNK) -> list[str]:
     """Split near sentence or phrase boundaries into endpoint-compatible pieces."""
     return [piece for piece, _pause in _split_text_segments(text, limit)]
@@ -64,11 +78,13 @@ def _split_text_segments(text: str, limit: int) -> list[tuple[str, float]]:
         ]
         boundary, width, pause = max(candidates, key=lambda item: item[0])
         if boundary < limit // 2:
-            boundary = window.rfind(" ")
-            width, pause = 1, 0.12
+            # Whitespace just beyond the limit still ends a valid full chunk.
+            boundary = max(text.rfind(" ", 0, limit + 1), text.rfind("\n", 0, limit + 1))
+            width, pause = 1, 0.36 if text[boundary] == "\n" else 0.12
         if boundary <= 0:
             raise TTSProviderError(
-                "Speech text contains a word or identifier longer than the 200-character voice limit."
+                f"Speech text contains a word or identifier longer than the {limit}-character voice limit.",
+                422,
             )
         else:
             end = boundary + width
@@ -131,10 +147,10 @@ def _repair_streaming_wav_sizes(audio: bytes) -> bytes:
 def _merge_wav(parts: list[bytes], pauses: list[float] | None = None) -> bytes:
     if not parts:
         raise TTSProviderError("Speech synthesis returned no audio.")
+    readers = []
     try:
-        readers = []
+        parts = [_repair_streaming_wav_sizes(part) for part in parts]
         for part in parts:
-            part = _repair_streaming_wav_sizes(part)
             if len(part) < 12 or part[:4] != b"RIFF" or part[8:12] != b"WAVE":
                 raise TTSProviderError("Speech synthesis returned malformed WAV audio.")
             readers.append(wave.open(BytesIO(part), "rb"))
@@ -176,7 +192,7 @@ def _merge_wav(parts: list[bytes], pauses: list[float] | None = None) -> bytes:
     except (wave.Error, EOFError, OSError) as error:
         raise TTSProviderError("Speech synthesis returned malformed WAV audio.") from error
     finally:
-        for reader in locals().get("readers", []):
+        for reader in readers:
             reader.close()
 
 
@@ -190,15 +206,7 @@ class GroqTTSProvider:
 
     def __init__(self, client: Any | None = None, config: GroqConfig | None = None):
         self.config = config or GroqConfig.from_env()
-        self.model = os.getenv("GROQ_TTS_MODEL", ENGLISH_MODEL).strip()
-        if self.model not in MODEL_VOICES:
-            raise GroqConfigurationError(
-                "GROQ_TTS_MODEL must be an Orpheus English or Arabic Saudi model."
-            )
-        default_voice = "hannah" if self.model == ENGLISH_MODEL else "fahad"
-        self.voice = os.getenv("GROQ_TTS_VOICE", default_voice).strip().lower()
-        if self.voice not in MODEL_VOICES[self.model]:
-            raise GroqConfigurationError("GROQ_TTS_VOICE is not supported by the selected TTS model.")
+        self.model, self.voice = configured_tts_voice()
         if client is None:
             try:
                 from groq import Groq
