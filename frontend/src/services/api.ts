@@ -3,6 +3,7 @@ import { isValidWav } from "./audio";
 
 const API_ROOT = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
 const HISTORY_LIMIT = 20;
+const HISTORY_MESSAGE_LIMIT = 2000; // api.main.HistoryMessage counts Unicode code points.
 
 export class ApiError extends Error {
   constructor(message: string, readonly status?: number) {
@@ -41,7 +42,11 @@ export function boundHistory(history: HistoryMessage[]): HistoryMessage[] {
   return history.filter((item) =>
     (item.role === "user" || item.role === "assistant") &&
     typeof item.content === "string" && item.content.trim().length > 0,
-  ).slice(-HISTORY_LIMIT);
+  ).slice(-HISTORY_LIMIT).map(({ role, content }) => ({
+    role,
+    content: content.length > HISTORY_MESSAGE_LIMIT
+      ? Array.from(content.trim()).slice(0, HISTORY_MESSAGE_LIMIT).join("") : content,
+  }));
 }
 
 export async function getCampusJourneys(signal?: AbortSignal): Promise<CampusJourneyData> {

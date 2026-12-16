@@ -9,6 +9,45 @@ async function ask(page: Page, question: string) {
   await composer.press("Enter");
 }
 
+test("switching chats cancels queued follow-ups and isolates the next request", async ({ page }) => {
+  const requests: { question: string; history: unknown[] }[] = [];
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(chatEndpoint, async (route) => {
+    requests.push(route.request().postDataJSON());
+    if (requests.length === 1) await pending;
+    await route.fulfill({ json: reply });
+  });
+  await page.goto("/");
+  await ask(page, "First chat");
+  await expect.poll(() => requests.length).toBe(1);
+  await ask(page, "Queued in first chat");
+  await page.getByRole("button", { name: "New conversation" }).click();
+  release();
+  await ask(page, "Second chat");
+  await expect(page.locator(".message-assistant")).toHaveCount(1);
+  expect(requests.map(({ question }) => question)).toEqual(["First chat", "Second chat"]);
+  expect(requests[1].history).toEqual([]);
+});
+
+test("a stalled request cannot keep kiosk data open past the idle warning", async ({ page }) => {
+  await page.clock.install();
+  await page.route(chatEndpoint, () => {});
+  await page.goto("/");
+  await page.getByRole("button", { name: "Campus kiosk" }).click();
+  await ask(page, "Temporary question");
+  await expect(page.locator(".message-user")).toContainText("Temporary question");
+  await page.clock.fastForward(181_000);
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await page.clock.fastForward(21_000);
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  await expect(page.locator(".message-user")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Start voice input" })).toBeEnabled();
+  await page.getByRole("button", { name: "Exit kiosk" }).click();
+  await expect(page.getByText("Temporary question", { exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("jnnce-assistant-v1"))).not.toContain("Temporary question");
+});
+
 test("invalid saved history stays intact while chat remains usable", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("jnnce-assistant-v1", "{incomplete"));
   await page.route(chatEndpoint, (route) => route.fulfill({ json: reply }));
