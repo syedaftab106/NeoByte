@@ -113,7 +113,8 @@ function nextStepForEvidence(sources: SourceReference[], question: string, answe
 }
 
 export default function App() {
-  const initial = useMemo(() => readSavedState(localStorage, DEFAULT_PREFERENCES), []);
+  const initial = useMemo(() => readSavedState({ getItem: (key) => localStorage.getItem(key) }, DEFAULT_PREFERENCES), []);
+  const [storageError, setStorageError] = useState(Boolean(initial.readOnly));
   const [conversations, setConversations] = useState(initial.conversations);
   const [preferences, setPreferences] = useState(initial.preferences);
   const [currentId, setCurrentId] = useState(initial.conversations[0]?.id ?? "");
@@ -207,8 +208,14 @@ export default function App() {
   }, [activeView, journeyData, journeyReload]);
 
   useEffect(() => {
-    if (!kioskMode) saveState(localStorage, conversations, preferences);
-  }, [conversations, preferences, kioskMode]);
+    if (kioskMode || initial.readOnly) return;
+    try {
+      saveState(localStorage, conversations, preferences);
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }, [conversations, preferences, kioskMode, initial.readOnly]);
 
   useEffect(() => {
     try { localStorage.setItem("neobyte.sidebar-collapsed", String(sidebarCollapsed)); }
@@ -1322,6 +1329,7 @@ export default function App() {
         </section>
 
         {activeView !== "about" && <footer className={`composer-wrap ${activeView === "start" && emptyState ? "composer-home" : ""}`}>
+          {storageError && !kioskMode && <div className="status-line status-error" role="alert">Chat and preference changes are not saved. Check browser storage before reloading.</div>}
           {(recordError || stage) && <div className={`status-line ${recordError && !stage ? "status-error" : ""}`} role="status"><span className="status-indicator" />{stage || recordError}</div>}
           <form className="composer" onSubmit={submit}>
               <textarea
@@ -1409,7 +1417,7 @@ export default function App() {
               <button className="text-action danger" onClick={clearAll} disabled={!conversations.length}>Clear all conversations in this browser</button>
               <p className="settings-note">Conversation history is stored in this browser only. It does not contain backend credentials.</p>
             </section>}
-            <footer className="settings-footer">NeoByte · Preferences are saved on this device</footer>
+            <footer className="settings-footer">{storageError ? "Chat and preference changes are not saved." : "NeoByte · Preferences are saved on this device"}</footer>
           </div>
         </section>
       </div>}

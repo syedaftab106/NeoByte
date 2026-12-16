@@ -101,6 +101,8 @@ const admissions = {
 };
 
 test("admissions and About Us layouts remain navigable with campus data", async ({ page }) => {
+  const key = "neobyte-admissions-checklists-v1";
+  await page.addInitScript((storageKey) => localStorage.setItem(storageKey, "{incomplete"), key);
   await page.route("**/api/v1/campus/journeys", (route) => route.fulfill({
     status: 200,
     contentType: "application/json",
@@ -121,6 +123,8 @@ test("admissions and About Us layouts remain navigable with campus data", async 
   await page.goto("/");
   await page.getByRole("complementary", { name: "Conversation navigation" }).getByRole("button", { name: "Plan with Neo" }).click();
   await expect(page.getByRole("heading", { name: "Plan with Neo" })).toBeVisible();
+  await expect(page.getByText(/checklist could not be saved/i)).toBeVisible();
+  expect(await page.evaluate((storageKey) => localStorage.getItem(storageKey), key)).toBe("{incomplete");
 
   for (const width of [390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: width <= 680 ? 844 : 960 });

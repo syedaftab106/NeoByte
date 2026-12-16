@@ -28,6 +28,17 @@ function conversation(id: string, content = `Case-sensitive JNNCE message ${id}`
 }
 
 describe("conversation history storage", () => {
+  it("never replaces an inaccessible, malformed, or newer storage format with defaults", () => {
+    const blocked = { getItem() { throw new Error("Storage is unavailable"); } };
+    expect(readSavedState(blocked, preferences).readOnly).toBe(true);
+    for (const raw of ["{", '{"version":999}', '{"preferences":[]}', '{"conversations":[null]}']) {
+      const storage = new MemoryStorage();
+      storage.setItem(STORAGE_KEY, raw);
+      expect(readSavedState(storage, preferences).readOnly).toBe(true);
+      expect(storage.getItem(STORAGE_KEY)).toBe(raw);
+    }
+  });
+
   it("deletes one entire conversation while preserving every other chat", () => {
     const original = [conversation("1"), conversation("2"), conversation("3")];
     const remaining = deleteConversationFromHistory(original, "2");

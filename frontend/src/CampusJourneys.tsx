@@ -134,30 +134,20 @@ export function KioskLaunchpad({
   </div>;
 }
 
-function readSavedChecklists(): Record<string, string[]> {
+function readAdmissionsPlan(): KioskAdmissionsPlan & { readOnly?: boolean } {
   try {
-    const raw = localStorage.getItem(CHECKLIST_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) as unknown : {};
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    return Object.fromEntries(Object.entries(parsed).filter(([, items]) => Array.isArray(items) && items.every((item) => typeof item === "string")));
-  } catch {
-    return {};
-  }
-}
-
-function readSavedPlanSelection(): { level: "undergraduate" | "postgraduate"; programName: string; route: string } {
-  const fallback = { level: "undergraduate" as const, programName: "", route: "" };
-  try {
+    const saved = JSON.parse(localStorage.getItem(CHECKLIST_STORAGE_KEY) ?? "{}");
     const raw = localStorage.getItem(PLAN_SELECTION_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) as Record<string, unknown> : null;
-    if (!parsed || (parsed.level !== "undergraduate" && parsed.level !== "postgraduate")) return fallback;
-    return {
-      level: parsed.level,
-      programName: typeof parsed.programName === "string" ? parsed.programName : "",
-      route: typeof parsed.route === "string" ? parsed.route : "",
-    };
+    const selection = raw === null ? EMPTY_KIOSK_ADMISSIONS_PLAN : JSON.parse(raw);
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)
+      || !Object.values(saved).every((items) => Array.isArray(items) && items.every((item) => typeof item === "string"))
+      || !selection || !["undergraduate", "postgraduate"].includes(selection.level)
+      || typeof selection.programName !== "string" || typeof selection.route !== "string") {
+      return { ...EMPTY_KIOSK_ADMISSIONS_PLAN, readOnly: true };
+    }
+    return { ...selection, saved };
   } catch {
-    return fallback;
+    return { ...EMPTY_KIOSK_ADMISSIONS_PLAN, readOnly: true };
   }
 }
 
@@ -178,11 +168,13 @@ function AdmissionsCheckList({
   ephemeralPlan?: KioskAdmissionsPlan;
   onEphemeralPlanChange?: (plan: KioskAdmissionsPlan) => void;
 }) {
-  const [initialSelection] = useState(() => ephemeral ? { level: "undergraduate" as const, programName: "", route: "" } : readSavedPlanSelection());
+  const [initialSelection] = useState<KioskAdmissionsPlan & { readOnly?: boolean }>(() =>
+    ephemeral ? EMPTY_KIOSK_ADMISSIONS_PLAN : readAdmissionsPlan());
   const [localLevel, setLocalLevel] = useState<"undergraduate" | "postgraduate">(initialSelection.level);
   const [localProgramName, setLocalProgramName] = useState(initialSelection.programName);
   const [localRoute, setLocalRoute] = useState(initialSelection.route);
-  const [localSaved, setLocalSaved] = useState<Record<string, string[]>>(() => ephemeral ? {} : readSavedChecklists());
+  const [localSaved, setLocalSaved] = useState(initialSelection.saved);
+  const [saveFailed, setSaveFailed] = useState(Boolean(initialSelection.readOnly));
   const level = ephemeral ? (ephemeralPlan?.level ?? "undergraduate") : localLevel;
   const programName = ephemeral ? (ephemeralPlan?.programName ?? "") : localProgramName;
   const route = ephemeral ? (ephemeralPlan?.route ?? "") : localRoute;
@@ -218,12 +210,15 @@ function AdmissionsCheckList({
   }, [level, route, routeOptions.join("|")]);
 
   useEffect(() => {
-    if (!ephemeral) localStorage.setItem(CHECKLIST_STORAGE_KEY, JSON.stringify(saved));
-  }, [saved, ephemeral]);
-
-  useEffect(() => {
-    if (!ephemeral) localStorage.setItem(PLAN_SELECTION_STORAGE_KEY, JSON.stringify({ level, programName, route }));
-  }, [level, programName, route, ephemeral]);
+    if (ephemeral || initialSelection.readOnly) return;
+    try {
+      localStorage.setItem(CHECKLIST_STORAGE_KEY, JSON.stringify(saved));
+      localStorage.setItem(PLAN_SELECTION_STORAGE_KEY, JSON.stringify({ level, programName, route }));
+      setSaveFailed(false);
+    } catch {
+      setSaveFailed(true);
+    }
+  }, [saved, level, programName, route, ephemeral, initialSelection.readOnly]);
 
   const checklistId = `${level}|${programName}|${route}`;
   const checked = saved[checklistId] ?? [];
@@ -311,7 +306,7 @@ function AdmissionsCheckList({
             <details className="checklist-more"><summary>{item.record ? "Read the source summary" : "Why this needs confirmation"}</summary><p>{item.record?.content ?? "The available PG record does not publish a required document list. Contact admissions for the current checklist before preparing or submitting documents."}</p><SourceLink record={item.record ?? records.contacts} compact label={item.record ? "Official source ↗" : "Contact admissions ↗"} /></details>
           </li>;
         })}</ol>
-        <p className="saved-note"><span aria-hidden="true">✓</span> {ephemeral ? "This kiosk checklist is temporary and clears when the session ends." : "Saved automatically on this device. You can revisit and revise it any time."}</p>
+        <p className="saved-note" role="status">{ephemeral ? "This kiosk checklist is temporary and clears when the session ends." : saveFailed ? "This checklist could not be saved. Check browser storage or print a copy." : "Saved automatically on this device. You can revisit and revise it any time."}</p>
       </section>
 
       <aside className="admissions-evidence" aria-label="Official evidence and updates">
