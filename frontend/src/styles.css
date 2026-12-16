@@ -137,8 +137,21 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, select:focus-visi
 .new-chat-button .icon { color: var(--accent); width: 17px; height: 17px; }
 kbd { margin-left: auto; padding: 2px 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--subtle); font-size: 14px; font-weight: 500; }
 .sidebar-label { margin: 26px 10px 9px; color: var(--subtle); font-size: 14px; font-weight: 700; letter-spacing: .16em; }
+.search-slot { display: grid; grid-template-columns: minmax(0, 1fr); }
+.search-slot > * { grid-area: 1 / 1; }
+.collapsed-rail-search { justify-self: center; }
 .conversation-search { display: flex; align-items: center; gap: 8px; min-height: 38px; margin: 26px 4px 7px; padding: 0 8px; border: 1px solid var(--line); border-radius: 9px; color: var(--subtle); background: var(--panel); transition: border-color var(--motion-fast), box-shadow var(--motion-fast); }
-.conversation-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent); }
+.conversation-search:focus-within { margin-inline: -3px; border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent); }
+/* The rail button and field share a row as the sidebar changes width. */
+@media (min-width: 681px) {
+  .sidebar-collapsed:not(.mobile-nav-open) .conversation-search {
+    visibility: hidden;
+    opacity: 0;
+    margin-block: 10px 0;
+    pointer-events: none;
+  }
+  .sidebar-collapsed:not(.mobile-nav-open) .conversation-search > * { visibility: hidden; }
+}
 .conversation-search > .icon { width: 16px; height: 16px; }
 .conversation-search input { width: 100%; min-width: 0; padding: 7px 0; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 14px; }
 .conversation-search input::placeholder { color: var(--subtle); }
@@ -201,8 +214,11 @@ kbd { margin-left: auto; padding: 2px 5px; border: 1px solid var(--line); border
 .topbar-actions { display: flex; align-items: center; gap: 13px; }
 .mode-switch { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
 .mode-switch button { display: flex; align-items: center; gap: 5px; padding: 6px 10px; border: 0; border-radius: 6px; color: var(--muted); background: transparent; cursor: pointer; font-size: 14px; }
+.mode-switch button, .settings-nav button { position: relative; isolation: isolate; }
+.tab-pill { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--accent-soft); pointer-events: none; }
+.settings-nav .tab-pill { background: var(--active); }
 .mode-switch button .icon { width: 13px; height: 13px; }
-.mode-switch button.selected { color: var(--accent-deep); background: var(--accent-soft); font-weight: 600; }
+.mode-switch button.selected { color: var(--accent-deep); font-weight: 600; }
 .icon-button { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--muted); background: transparent; cursor: pointer; transition: background var(--motion-fast), color var(--motion-fast); }
 .icon-button:hover { color: var(--ink); background: var(--sidebar); }
 .desktop-sidebar-toggle { display: grid; flex: 0 0 auto; width: 38px; height: 38px; margin-right: 8px; border-color: var(--line); }
@@ -324,6 +340,8 @@ kbd { margin-left: auto; padding: 2px 5px; border: 1px solid var(--line); border
 .mic-button .icon { width: 16px; height: 16px; }
 .send-button { border-color: var(--accent); color: var(--accent-on); background: var(--accent); }
 .send-button:not(:disabled):hover { background: var(--accent-deep); transform: translateY(-1px); }
+.send-button[aria-busy="true"] { opacity: .8; cursor: progress; }
+.send-button .activity-pulse i { background: currentColor; }
 .send-button .icon { width: 15px; height: 15px; }
 .mic-button.is-recording { border-color: #d35f60; color: #fff; background: #d35f60; }
 .recording-ring { position: absolute; inset: -4px; border: 1px solid #d35f60; border-radius: 12px; animation: ring 1.5s ease-out infinite; }
@@ -374,6 +392,27 @@ kbd { margin-left: auto; padding: 2px 5px; border: 1px solid var(--line); border
 @keyframes pulse { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-3px); opacity: 1; } }
 @keyframes ring { 0% { transform: scale(.88); opacity: .7; } 100% { transform: scale(1.28); opacity: 0; } }
 @keyframes arrive { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: no-preference) {
+  .conversation-actions-panel {
+    transform-origin: calc(100% - 19px) -20px;
+    animation: menu-open var(--motion-fast);
+  }
+  .conversation-search {
+    transition: margin var(--motion-fast), opacity var(--motion-fast),
+      border-color var(--motion-fast), box-shadow var(--motion-fast);
+  }
+  /* Hide after fading out, but let the rail shortcut focus the input immediately on open. */
+  .sidebar-collapsed .conversation-search {
+    transition: margin var(--motion-fast), opacity var(--motion-fast), visibility 0s 160ms;
+  }
+  .toggle-track { transition: background var(--motion-fast), transform 130ms var(--motion-ease); }
+  .setting-toggle:active .toggle-track, .setting-toggle input:active + .toggle-track { transform: scale(1.05, .9); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toggle-track, .toggle-track::after, .conversation-search, .conversation-search > * { transition: none; }
+  .send-button .activity-pulse i { animation: none; }
+}
+@keyframes menu-open { from { opacity: 0; transform: scale(.96); } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes slide-in { from { transform: translateX(14px); opacity: .6; } to { transform: translateX(0); opacity: 1; } }
 
@@ -1112,7 +1151,6 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .app-shell.sidebar-collapsed:not(.mobile-nav-open):not(.kiosk-mode) .campus-sidebar-nav button > span:last-child,
 .app-shell.sidebar-collapsed:not(.mobile-nav-open):not(.kiosk-mode) .settings-button > span:last-child,
 .app-shell.sidebar-collapsed:not(.mobile-nav-open):not(.kiosk-mode) .sidebar-label,
-.app-shell.sidebar-collapsed:not(.mobile-nav-open):not(.kiosk-mode) .conversation-search,
 .app-shell.sidebar-collapsed:not(.mobile-nav-open):not(.kiosk-mode) .conversation-list,
 .app-shell.sidebar-collapsed:not(.mobile-nav-open):not(.kiosk-mode) .privacy-note,
 .app-shell.sidebar-collapsed:not(.mobile-nav-open):not(.kiosk-mode) .user-chip > div:nth-child(2) { display: none; }
@@ -1177,7 +1215,7 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .settings-nav button { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 8px 10px; border: 0; border-radius: 6px; color: var(--muted); background: transparent; cursor: pointer; text-align: left; font-size: 14px; transition: color var(--motion-fast), background var(--motion-fast); }
 .settings-nav button .icon { width: 17px; height: 17px; }
 .settings-nav button:hover { color: var(--ink); background: var(--hover); }
-.settings-nav button.selected { color: var(--ink); background: var(--active); font-weight: 650; }
+.settings-nav button.selected { color: var(--ink); background: transparent; font-weight: 650; }
 .settings-content { min-width: 0; overflow: auto; padding: 4px 27px 22px; scrollbar-color: var(--line-strong) transparent; }
 .settings-section { padding: 20px 0; }
 .settings-section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
@@ -1222,7 +1260,6 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
   .app-shell.sidebar-collapsed .sidebar .campus-nav-index { width: 22px; height: 22px; }
   .app-shell.sidebar-collapsed .sidebar .collapsed-rail-search { display: none; }
   .app-shell.sidebar-collapsed .sidebar .sidebar-label { display: block; }
-  .app-shell.sidebar-collapsed .sidebar .conversation-search,
   .app-shell.sidebar-collapsed .sidebar .privacy-note,
   .app-shell.sidebar-collapsed .sidebar .user-chip > div:nth-child(2) { display: flex; }
   .app-shell.sidebar-collapsed .sidebar .conversation-list { display: flex; }

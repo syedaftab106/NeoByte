@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { domAnimation, LazyMotion, MotionConfig } from "motion/react";
+import { domMax, LazyMotion, MotionConfig, useReducedMotion } from "motion/react";
+import * as m from "motion/react-m";
 import { ApiError, boundHistory, chat, evidenceSources, getCampusJourneys, prepareVoiceText, synthesize, transcribe } from "./services/api";
 import {
   browserLanguageForText,
@@ -110,6 +111,12 @@ function nextStepForEvidence(sources: SourceReference[], question: string, answe
     };
   }
   return null;
+}
+
+function TabPill({ group }: { group: "mode" | "preferences" }) {
+  const reduced = useReducedMotion();
+  return <m.span aria-hidden="true" className="tab-pill" layoutId={reduced ? undefined : group}
+    transition={{ duration: 0.18, ease: "easeOut" }} />;
 }
 
 export default function App() {
@@ -1188,7 +1195,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user" transition={{ duration: 0.24, ease: "easeOut" }}>
-    <LazyMotion features={domAnimation} strict>
+    <LazyMotion features={domMax} strict>
     <div className={`app-shell ${kioskMode ? "kiosk-mode" : ""} ${sidebarCollapsed ? "sidebar-collapsed" : ""} ${mobileNav ? "mobile-nav-open" : ""}`}>
       {!kioskMode && mobileNav && <button type="button" aria-label="Close navigation" className="mobile-scrim" onClick={() => setMobileNav(false)} />}
       {!kioskMode && <aside id="conversation-sidebar" className={`sidebar ${mobileNav ? "sidebar-open" : ""}`} aria-label="Conversation navigation">
@@ -1223,12 +1230,14 @@ export default function App() {
             return <button key={view} type="button" aria-label={label} title={label} data-tooltip={label} aria-current={current ? "page" : undefined} className={`${current ? "active" : ""} ${view === "kiosk" ? "kiosk-nav-button" : ""}`} onClick={view === "kiosk" ? enterKioskMode : () => navigateToView(view)}><Icon name={icon} /><span>{label}</span></button>;
           })}
         </nav>
-        <div className="conversation-search" role="search" aria-label="Search conversation history">
-          <Icon name="search" />
-          <input ref={conversationSearchInputRef} type="text" inputMode="search" aria-label="Search conversations" placeholder="Search chats" value={conversationSearch} onChange={(event) => setConversationSearch(event.target.value)} />
-          {conversationSearch && <button type="button" className="clear-conversation-search" aria-label="Clear conversation search" onClick={() => { setConversationSearch(""); window.requestAnimationFrame(() => conversationSearchInputRef.current?.focus()); }}><Icon name="close" /></button>}
+        <div className="search-slot">
+          <div className="conversation-search" role="search" aria-label="Search conversation history">
+            <Icon name="search" />
+            <input ref={conversationSearchInputRef} type="text" inputMode="search" aria-label="Search conversations" placeholder="Search chats" value={conversationSearch} onChange={(event) => setConversationSearch(event.target.value)} />
+            {conversationSearch && <button type="button" className="clear-conversation-search" aria-label="Clear conversation search" onClick={() => { setConversationSearch(""); window.requestAnimationFrame(() => conversationSearchInputRef.current?.focus()); }}><Icon name="close" /></button>}
+          </div>
+          <button type="button" className="collapsed-rail-search" aria-label="Search conversations" title="Search conversations" data-tooltip="Search conversations" onClick={openSidebarSearch}><Icon name="search" /></button>
         </div>
-        <button type="button" className="collapsed-rail-search" aria-label="Search conversations" title="Search conversations" data-tooltip="Search conversations" onClick={openSidebarSearch}><Icon name="search" /></button>
         <p className="sr-only" aria-live="polite" aria-atomic="true">{conversationSearch.trim() ? `${matchingConversations.length} conversations found.` : ""}</p>
         <div className="conversation-list">
           {sortedConversations.length === 0
@@ -1262,8 +1271,8 @@ export default function App() {
           </div>
           <div className="topbar-actions">
             <div className="mode-switch" role="group" aria-label="Conversation mode">
-              <button aria-pressed={!preferences.voiceConversation} className={!preferences.voiceConversation ? "selected" : ""} onClick={() => setPreference("voiceConversation", false)}>Text</button>
-              <button aria-pressed={preferences.voiceConversation} className={preferences.voiceConversation ? "selected" : ""} onClick={() => setPreference("voiceConversation", true)}><Icon name="mic" /> Voice</button>
+              <button aria-pressed={!preferences.voiceConversation} className={!preferences.voiceConversation ? "selected" : ""} onClick={() => setPreference("voiceConversation", false)}>{!preferences.voiceConversation && <TabPill group="mode" />}Text</button>
+              <button aria-pressed={preferences.voiceConversation} className={preferences.voiceConversation ? "selected" : ""} onClick={() => setPreference("voiceConversation", true)}>{preferences.voiceConversation && <TabPill group="mode" />}<Icon name="mic" /> Voice</button>
             </div>
             {kioskMode
               ? <button type="button" className="kiosk-exit-button" onClick={exitKioskMode}>Exit kiosk</button>
@@ -1356,7 +1365,9 @@ export default function App() {
               <div className="composer-buttons">
                 {recording && <button type="button" className="cancel-recording" onClick={cancelRecording}>Cancel</button>}
                 <button type="button" className={`mic-button ${recording ? "is-recording" : ""}`} onClick={() => void toggleRecording()} disabled={busy && !recording} aria-pressed={recording} aria-label={recording ? "Stop recording" : "Start voice input"} title={recording ? "Stop recording" : "Start voice input"}><Icon name={recording ? "stop" : "mic"} />{recording && <span className="recording-ring" />}</button>
-                <button className="send-button" type="submit" disabled={!input.trim() || busy || recording} aria-label="Send message"><Icon name="send" /></button>
+                <button className="send-button" type="submit" disabled={!input.trim() || busy || recording} aria-label="Send message" aria-busy={busy}>
+                  {busy ? <span className="activity-pulse" aria-hidden="true"><i /><i /><i /></span> : <Icon name="send" />}
+                </button>
               </div>
             </div>
           </form>
@@ -1383,10 +1394,10 @@ export default function App() {
             <button ref={settingsCloseRef} type="button" className="icon-button" onClick={() => setShowSettings(false)} aria-label="Close preferences"><Icon name="close" /></button>
           </header>
           <nav className="settings-nav" aria-label="Preference sections">
-            <button type="button" aria-current={settingsTab === "general" ? "page" : undefined} className={settingsTab === "general" ? "selected" : ""} onClick={() => setSettingsTab("general")}><Icon name="settings" /><span>General</span></button>
-            <button type="button" aria-current={settingsTab === "voice" ? "page" : undefined} className={settingsTab === "voice" ? "selected" : ""} onClick={() => setSettingsTab("voice")}><Icon name="mic" /><span>Voice</span></button>
-            <button type="button" aria-current={settingsTab === "conversation" ? "page" : undefined} className={settingsTab === "conversation" ? "selected" : ""} onClick={() => setSettingsTab("conversation")}><Icon name="chat" /><span>Conversation</span></button>
-            <button type="button" aria-current={settingsTab === "history" ? "page" : undefined} className={settingsTab === "history" ? "selected" : ""} onClick={() => setSettingsTab("history")}><Icon name="history" /><span>Local history</span></button>
+            <button type="button" aria-current={settingsTab === "general" ? "page" : undefined} className={settingsTab === "general" ? "selected" : ""} onClick={() => setSettingsTab("general")}>{settingsTab === "general" && <TabPill group="preferences" />}<Icon name="settings" /><span>General</span></button>
+            <button type="button" aria-current={settingsTab === "voice" ? "page" : undefined} className={settingsTab === "voice" ? "selected" : ""} onClick={() => setSettingsTab("voice")}>{settingsTab === "voice" && <TabPill group="preferences" />}<Icon name="mic" /><span>Voice</span></button>
+            <button type="button" aria-current={settingsTab === "conversation" ? "page" : undefined} className={settingsTab === "conversation" ? "selected" : ""} onClick={() => setSettingsTab("conversation")}>{settingsTab === "conversation" && <TabPill group="preferences" />}<Icon name="chat" /><span>Conversation</span></button>
+            <button type="button" aria-current={settingsTab === "history" ? "page" : undefined} className={settingsTab === "history" ? "selected" : ""} onClick={() => setSettingsTab("history")}>{settingsTab === "history" && <TabPill group="preferences" />}<Icon name="history" /><span>Local history</span></button>
           </nav>
           <div className="settings-content">
             {settingsTab === "general" && <>
