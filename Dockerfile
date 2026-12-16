@@ -3,14 +3,16 @@ FROM node:22-alpine AS dashboard-build
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
-COPY frontend/ ./
+COPY frontend/index.html frontend/tsconfig.json frontend/vite.config.ts ./
+COPY frontend/src/ src/
+COPY frontend/public/ public/
 RUN npm run build
 
 FROM python:3.11-slim AS backend
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    HF_HOME=/app/.cache/huggingface
+    HF_HOME=/home/neobyte/.cache/huggingface
 
 WORKDIR /app
 
@@ -30,7 +32,11 @@ COPY scraper/jnnce_metadata.json scraper/
 COPY scraper/jnnce_knowledge_base.json scraper/
 COPY --from=dashboard-build /frontend/dist frontend/dist
 
+RUN useradd --uid 10001 --create-home neobyte
+USER neobyte
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
+# Runtime retrieval must use the cache created by the same user at build time.
+ENV HF_HUB_OFFLINE=1
 
 EXPOSE 8000
-CMD ["sh", "-c", "uvicorn api.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "exec uvicorn api.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
