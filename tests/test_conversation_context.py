@@ -1,4 +1,6 @@
+import json
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -25,10 +27,10 @@ PROJECT = {
     "fact_type": "project_overview",
     "title": "NeoByte project overview and creator team",
     "content": (
-        "NeoByte creators: M Mohammed Safwan, Mohammed Suhail, Syed Aftab, and "
-        "Syed Sahil N. Project guide: Prof. Ajjanna N. G."
+        "NeoByte creators: Demo Member 1, Demo Member 2, Demo Member 3, and "
+        "Demo Member 4. Project guide: Prof. Ajjanna N. G."
     ),
-    "creators": ["M Mohammed Safwan", "Mohammed Suhail", "Syed Aftab", "Syed Sahil N"],
+    "creators": ["Demo Member 1", "Demo Member 2", "Demo Member 3", "Demo Member 4"],
     "guide": "Prof. Ajjanna N. G.",
     "department_display": "EEE — Electrical & Electronics Engineering",
     "batch": "2027",
@@ -80,6 +82,26 @@ class BoundedHistoryTests(unittest.TestCase):
 
 
 class ContextualizationTests(unittest.TestCase):
+    def test_reviewed_followups_use_context_and_new_topics_do_not(self):
+        path = Path(__file__).resolve().parents[1] / "evaluation" / "conversation_cases.json"
+        for case in json.loads(path.read_text(encoding="utf-8"))["cases"]:
+            if not case.get("history") or case["expected_behavior"] not in {"retrieve", "general"}:
+                continue
+            self.assertEqual(
+                needs_conversation_context(case["question"], case["history"]),
+                case["expected_behavior"] == "retrieve", case["id"],
+            )
+        self.assertFalse(needs_conversation_context("Which labs?", [{"role": "user", "content": "Hi"}]))
+        self.assertFalse(needs_conversation_context(
+            "Is there a hostel at JNNCE?", [{"role": "user", "content": "Tell me about EEE."}]
+        ))
+
+    def test_standalone_classifier_cannot_replace_the_question(self):
+        llm = QueueLLM("STANDALONE: What is the EEE intake?")
+        question = "How do I repair it?"
+        result = contextualize_question(question, [{"role": "user", "content": "My bike broke."}], llm)
+        self.assertEqual(result.retrieval_query, question)
+
     def test_gate_catches_followups_but_not_self_contained_topics(self):
         history = [{"role": "user", "content": "Tell me about EEE."}]
         self.assertTrue(needs_conversation_context("What about its labs?", history))
@@ -187,7 +209,7 @@ class ConversationIsolationRegressionTests(unittest.TestCase):
         pipeline = JNNCERAGPipeline(llm_client=llm)
         history = [
             {"role": "user", "content": "Who are the NeoByte creators?"},
-            {"role": "assistant", "content": "M Mohammed Safwan, Mohammed Suhail, Syed Aftab, and Syed Sahil N."},
+            {"role": "assistant", "content": "Demo Member 1, Demo Member 2, Demo Member 3, and Demo Member 4."},
             {"role": "user", "content": "Who guided them?"},
             {"role": "assistant", "content": "Which person or topic are you referring to?"},
         ]
@@ -237,7 +259,7 @@ class ConversationIsolationRegressionTests(unittest.TestCase):
             {"role": "user", "content": "Who is Dr. H.B. Suresh?"},
             {"role": "assistant", "content": "He is the EEE Professor & Head."},
             {"role": "user", "content": "Who created NeoByte?"},
-            {"role": "assistant", "content": "M Mohammed Safwan, Mohammed Suhail, Syed Aftab, and Syed Sahil N."},
+            {"role": "assistant", "content": "Demo Member 1, Demo Member 2, Demo Member 3, and Demo Member 4."},
         ]
         pipeline = JNNCERAGPipeline(llm_client=llm)
         search = [retrieved(PROJECT)]

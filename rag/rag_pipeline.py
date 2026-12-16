@@ -25,6 +25,7 @@ from rag.admissions_context import curated_ug_programme_records
 from rag.conversation import (
     bounded_history as bound_conversation_history,
     contextualize_question,
+    has_object_reference,
     needs_conversation_context as is_follow_up_candidate,
 )
 from rag.llm_client import Generation, GroqLLMClient
@@ -343,7 +344,7 @@ def unresolved_reference_reply(
     )
     if generic_they_question:
         person_pronoun = None
-    object_reference = bool(re.search(r"\b(it|its|this|that|these|those|there|same|one|ones)\b", text))
+    object_reference = has_object_reference(text)
     minimal_follow_up = bool(re.fullmatch(
         r"(?:and|then|why|how|what|more|else|what else|anything else|anything more)[?.! ]*",
         text,

@@ -14,10 +14,18 @@ MAX_HISTORY_CHARACTERS = 8_000
 MAX_REWRITTEN_QUERY_CHARACTERS = 500
 CONTEXTUALIZATION_TOKEN_BUDGET = 96
 
-_REFERENCE_WORDS = re.compile(
-    r"\b(?:it|its|they|them|their|theirs|he|him|his|she|her|hers|"
-    r"this|that|these|those|there|one|ones|both|former|latter)\b",
-    re.IGNORECASE,
+_REFERENCE_WORDS = re.compile(r"\b(?:they|them|their|theirs|he|him|his|she|her|hers|both|former|latter)\b")
+# Short questions can omit the subject without containing a pronoun. Require
+# a recent campus topic for definite descriptions such as "the annual intake".
+_CAMPUS_TOPIC = re.compile(
+    r"\b(?:jnnce|admissions?|programmes?|courses?|departments?|students?|college|"
+    r"facilities|intake|interns?|internships?|placements?|stipend|offer|ppo|eee|cse|ece|ise)\b", re.I,
+)
+_IMPLICIT_SUBJECT = re.compile(
+    r"(?:(?:what (?:is|are)|how much (?:is|are)) the (?:annual |management |tuition )?"
+    r"(?:fees?|intake|stipend|salary|cut[ -]?off|capacity|eligibility|duration)|"
+    r"which (?:labs?|laboratories|originals|documents|facilities)(?: should i bring)?|"
+    r"how many (?:are|were) (?:enrolled|placed|admitted|selected))"
 )
 _ROLE_REFERENCE_FRAGMENT = re.compile(
     r"^(?:the|that|his|her|their)\s+(?:guide|supervisor|mentor|advisor|adviser|"
@@ -100,6 +108,12 @@ def bounded_history(
     return selected
 
 
+def has_object_reference(text: str) -> bool:
+    """Exclude existential 'is there a ...' and the quantifier 'one of'."""
+    text = re.sub(r"\b(?:is|are|was|were) there(?=\s+\w)", "", text)
+    return bool(re.search(r"\b(?:it|its|this|that|these|those|there|same|one(?! of\b)|ones)\b", text))
+
+
 def needs_conversation_context(
     question: str,
     history: Iterable[Mapping[str, Any]] | None = None,
@@ -109,7 +123,8 @@ def needs_conversation_context(
     This is only a low-cost gate. A model decides whether history truly applies,
     rewrites the retrieval query, or requests clarification.
     """
-    if not bounded_history(history):
+    bounded = bounded_history(history)
+    if not bounded:
         return False
     text = re.sub(r"\s+", " ", question.casefold()).strip(" \t\r\n?!.,")
     if not text:
@@ -120,7 +135,7 @@ def needs_conversation_context(
     last_assistant = next(
         (
             str(turn.get("content", "")).strip()
-            for turn in reversed(bounded_history(history))
+            for turn in reversed(bounded)
             if turn.get("role") == "assistant" and str(turn.get("content", "")).strip()
         ),
         "",
@@ -128,6 +143,12 @@ def needs_conversation_context(
     return bool(
         re.fullmatch(r"(?:no )?you (?:are|re) not", text)
         or _REFERENCE_WORDS.search(text)
+        or has_object_reference(text)
+        or re.fullmatch(r"(?:where|how) (?:can|do|should) i (?:check|apply|register|pay|verify)", text)
+        or (
+            _IMPLICIT_SUBJECT.fullmatch(text)
+            and any(_CAMPUS_TOPIC.search(turn["content"]) for turn in bounded[-2:])
+        )
         or _ROLE_REFERENCE_FRAGMENT.fullmatch(text)
         or _CONTINUATION.match(text)
         or (len(words) <= 4 and _SHORT_QUESTION.fullmatch(text))
@@ -221,4 +242,8 @@ def contextualize_question(
         max_tokens=CONTEXTUALIZATION_TOKEN_BUDGET,
         temperature=0,
     )
-    return parse_contextualization(generation.text) or ContextualizedQuestion("clarify", "")
+    resolution = parse_contextualization(generation.text)
+    if resolution and resolution.mode == "standalone":
+        # A new topic must use the user's words, even if the rewriter changed them.
+        return ContextualizedQuestion("standalone", question.strip())
+    return resolution or ContextualizedQuestion("clarify", "")
