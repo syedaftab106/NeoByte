@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./offline";
 import { mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -110,8 +110,8 @@ test("admissions and About Us layouts remain navigable with campus data", async 
       eee: {},
       about: {
         description: "NeoByte helps the JNNCE community find campus information.",
-        creators: ["M Mohammed Safwan", "Mohammed Suhail", "Syed Aftab", "Syed Sahil N"],
-        guide: "Prof. Ajjanna N. G., Assistant Professor",
+        creators: ["Demo Member 1", "Demo Member 2", "Demo Member 3", "Demo Member 4"],
+        guide: "Demo Guide, Assistant Professor",
         department: "EEE — Electrical & Electronics Engineering",
         batch: "2027",
       },
@@ -134,7 +134,7 @@ test("admissions and About Us layouts remain navigable with campus data", async 
   await expect(page.getByRole("heading", { name: "About Us" })).toBeVisible();
   await expect(page.locator(".about-page .neobyte-logo")).toHaveCount(0);
   await expect(page.locator(".composer-wrap")).toHaveCount(0);
-  await expect(page.getByText("Syed Aftab", { exact: true })).toBeVisible();
+  await expect(page.getByText("Demo Member 3", { exact: true })).toBeVisible();
   await expect.poll(() => page.locator(".about-page").evaluate((element) => getComputedStyle(element).opacity)).toBe("1");
   await expectNoHorizontalOverflow(page, 1440);
   await mkdir(screenshots, { recursive: true });
