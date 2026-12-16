@@ -1018,10 +1018,9 @@ class JNNCERAGPipeline:
             and os.getenv("APP_ENV", "").casefold() in {"local", "development", "test"}
         ):
             logger.debug(
-                "Local conversation trace request_id=%s latest_question=%r contextualized_query=%r",
+                "Local conversation trace request_id=%s query_chars=%d",
                 request_id,
-                question,
-                resolution.retrieval_query,
+                len(resolution.retrieval_query or ""),
             )
         if resolution.mode == "clarify":
             return AnswerResult(
@@ -1158,19 +1157,16 @@ class JNNCERAGPipeline:
         )
         selected = select_context(retrieved, retrieval_question, self.metadata)
         selected = prioritize_project_records(retrieval_question, selected, self.metadata)
+        # Local record IDs can embed student names.
         logger.debug(
-            "RAG retrieval request_id=%s conversation_id=%s method=hybrid retrieval_ms=%.1f candidate_ids=%s selected_ids=%s",
+            "RAG retrieval request_id=%s conversation_id=%s method=hybrid retrieval_ms=%.1f "
+            "candidate_count=%d selected_count=%d top_scores=%s",
             request_id,
             conversation_tag,
             (time.perf_counter() - retrieval_started) * 1000,
-            [
-                (
-                    item.get("data", {}).get("id"),
-                    round(float(item.get("score", 0.0)), 4),
-                )
-                for item in retrieved[:5]
-            ],
-            [item.get("id") for item in selected],
+            len(retrieved),
+            len(selected),
+            [round(float(item.get("score", 0.0)), 4) for item in retrieved[:5]],
         )
         curated_fee_grounding = (
             is_admissions_fee_query(retrieval_question)

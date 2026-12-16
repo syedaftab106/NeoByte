@@ -126,6 +126,8 @@ class ProjectRecordTests(unittest.TestCase):
 
     def test_poster_claims_and_local_evidence_label_are_exact(self):
         placement = self.by_id["neobyte_eee_ti_placement_syed_sahil_n"]
+        self.assertEqual(placement["company"], "Texas Instruments")
+        self.assertEqual(placement["selection"], "Layout Intern")
         self.assertEqual(placement["internship_stipend_inr_per_month"], 45000)
         self.assertEqual(placement["ppo"], "Offer with the highest package")
         self.assertNotIn("₹", str(placement.get("ppo_amount", "")))
@@ -135,14 +137,11 @@ class ProjectRecordTests(unittest.TestCase):
         self.assertEqual(details[0]["source_label"], "EEE department placement poster supplied by the user")
         self.assertIsNone(SourceReference.model_validate(details[0]).url)
 
-    def test_campus_api_exposes_placement_without_invented_ppo_amount(self):
-        highlight = _campus_journey_payload()["eee"]["summary"]["placement_highlight"]
-        self.assertEqual(highlight["student_name"], "Syed Sahil N")
-        self.assertEqual(highlight["company"], "Texas Instruments")
-        self.assertEqual(highlight["selection"], "Layout Intern")
-        self.assertEqual(highlight["internship_stipend_inr_per_month"], 45000)
-        self.assertEqual(highlight["ppo"], "Offer with the highest package")
-        self.assertNotIn("ppo_amount", highlight)
+    def test_public_guide_keeps_aggregate_placements_without_an_individual_profile(self):
+        summary = _campus_journey_payload()["eee"]["summary"]
+        self.assertIn("placements", summary)
+        self.assertFalse("placement_highlight" in summary)
+        self.assertFalse("student_name" in str(summary))
 
     def test_official_faculty_record_keeps_the_other_aftab_separate(self):
         faculty = self.by_id["jnnce_ise_faculty_sayed_aftab_ahamed"]

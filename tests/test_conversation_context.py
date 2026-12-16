@@ -179,6 +179,21 @@ class ContextualizationTests(unittest.TestCase):
 
 
 class ConversationIsolationRegressionTests(unittest.TestCase):
+    def test_debug_logs_exclude_questions_and_identifying_record_ids(self):
+        record = dict(PROJECT, id="creator_demo_member")
+        pipeline = JNNCERAGPipeline(llm_client=QueueLLM("Mock answer"))
+        pipeline.index, pipeline.metadata, pipeline.embedding_model = object(), [record], object()
+        with (
+            patch.dict("os.environ", {"APP_ENV": "local", "NEOBYTE_RAG_TRACE": "1"}),
+            patch("rag.rag_pipeline.semantic_search.search", return_value=[retrieved(record)]),
+            self.assertLogs("rag.rag_pipeline", level="DEBUG") as captured,
+        ):
+            pipeline.answer("Who created NeoByte? private-query-marker")
+        logs = " ".join(captured.output)
+        self.assertIn("retrieval_ms=", logs)
+        self.assertNotIn("private-query-marker", logs)
+        self.assertNotIn(record["id"], logs)
+
     def test_original_guide_fragment_uses_retrieved_project_guide_fact(self):
         llm = QueueLLM("The NeoByte project guide is Prof. Ajjanna N. G.")
         pipeline = JNNCERAGPipeline(llm_client=llm)

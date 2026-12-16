@@ -109,7 +109,7 @@ $env:HF_HUB_OFFLINE = "1"
 .\.venv\Scripts\python.exe scripts\evaluate_retrieval.py --cases evaluation\conversation_cases.json --output .codex-build\conversation-results.json
 ```
 
-For opt-in local query traces, set `NEOBYTE_RAG_TRACE=1` and `APP_ENV=local` (or `development`/`test`). Normal diagnostics log request IDs, hashed conversation-ID tags, bounded history counts, selected record IDs/scores, latencies, and provider token counts without logging message text. Query text is only emitted under the explicit local trace settings. Never enable that trace in production.
+Routing and retrieval diagnostics include request IDs, hashed conversation tags, counts, scores, timings and provider token counts. Some record IDs contain student names, so the logs omit record IDs and message text. Setting `NEOBYTE_RAG_TRACE=1` with `APP_ENV` set to `local`, `development` or `test` adds the resolved query length only.
 
 ## Limitations
 

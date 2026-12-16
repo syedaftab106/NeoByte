@@ -8,6 +8,14 @@ USN = "4ZZ99EE999"
 
 
 class PromptPrivacyTests(unittest.TestCase):
+    def test_formatted_student_ids_are_redacted_before_generation(self):
+        for separator in ("  ", "/", "\u2011", " - ", "\u00a0"):
+            with self.subTest(separator=separator):
+                identifier = separator.join(("4ZZ", "99", "CS", "001"))
+                messages = build_general_messages(f"Please check {identifier}")
+                self.assertIn("[student identifier omitted]", messages[-1]["content"])
+                self.assertNotIn("4ZZ", str(messages))
+
     def test_personal_contacts_and_other_branches_are_removed_from_every_user_turn(self):
         private = "4zz-99-cs-001, +91 91234 56789, student@example.test"
         history = [{"role": "user", "content": private}]

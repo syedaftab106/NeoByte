@@ -10,7 +10,9 @@ from typing import Sequence
 
 
 # Some archived tables concatenate the next column directly onto a USN.
-STUDENT_ID = re.compile(r"[1-9][A-Z]{2}[ -]?\d{2}[ -]?[A-Z]{2,3}[ -]?\d{3}", re.I)
+# Copying from forms can introduce extra spaces, slashes or non-breaking hyphens.
+_ID_SEPARATOR = r"[\s/\-\u2010-\u2014]{0,4}"
+STUDENT_ID = re.compile(_ID_SEPARATOR.join((r"[1-9][A-Z]{2}", r"\d{2}", r"[A-Z]{2,3}", r"\d{3}")), re.I)
 EMAIL = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)
 PHONE = re.compile(
     r"(?<!\d)(?:\+?91[ -]?)?(?:[6-9]\d{4}[ -]?\d{5}|0\d{2,4}[ -]?\d{6,8})(?!\d)"

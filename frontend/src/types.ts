@@ -97,19 +97,8 @@ export interface EeeJourneyData {
     student_strength: Record<string, { boys: number; girls: number; total: number }>;
     faculty_strength: Record<string, number>;
     placements: Record<string, number | null>;
-    placement_highlight: PlacementHighlight;
   };
   records: CampusRecord[];
-}
-
-export interface PlacementHighlight {
-  student_name: string;
-  batch: string;
-  company: string;
-  selection: string;
-  internship_stipend_inr_per_month: number;
-  ppo: string;
-  source_label: string;
 }
 
 export interface NeoByteAbout {

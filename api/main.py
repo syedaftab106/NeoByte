@@ -225,12 +225,8 @@ def _campus_journey_payload() -> dict[str, object]:
     laboratories = eee_record("eee_board_2026_laboratories")
     placements = eee_record("eee_board_2026_placements")
     project_about = project_records.get("neobyte_project_about")
-    placement_highlight = next(
-        (record for record in project_records.values() if record.get("fact_type") == "placement"),
-        None,
-    )
-    if project_about is None or placement_highlight is None:
-        raise ValueError("Missing curated NeoByte About or placement record.")
+    if project_about is None:
+        raise ValueError("Missing curated NeoByte About record.")
 
     faculty_counts = faculty_strength.get("faculty_strength", {})
     eee_programme = next(
@@ -283,15 +279,6 @@ def _campus_journey_payload() -> dict[str, object]:
                 "student_strength": student_strength.get("student_strength", {}),
                 "faculty_strength": faculty_counts,
                 "placements": placements.get("placements", {}),
-                "placement_highlight": {
-                    "student_name": placement_highlight["student_name"],
-                    "batch": placement_highlight["batch"],
-                    "company": placement_highlight["company"],
-                    "selection": placement_highlight["selection"],
-                    "internship_stipend_inr_per_month": placement_highlight["internship_stipend_inr_per_month"],
-                    "ppo": placement_highlight["ppo"],
-                    "source_label": placement_highlight["source_label"],
-                },
             },
             "records": [_public_campus_record(record) for record in eee_records],
         },
